@@ -21,19 +21,19 @@ struct PathResult {
 };
 
 // Все расстояния - бесконечность, у source - ноль; нет такой вершины - std::out_of_range
-template <class V, class W>
-PathResult<W> make_path_result(const Graph<V, W>& graph, size_t source);
+template <class G>
+PathResult<typename G::Weight> make_path_result(const G& graph, size_t source);
 
 // Дейкстра на своей d-арной куче: O((V·d + E) log_d V). Только неотрицательные веса.
 // Улучшенная вершина кладётся в очередь заново, устаревшие записи пропускаются при выемке.
-template <class V, class W>
-PathResult<W> dijkstra(const Graph<V, W>& graph, size_t source, size_t arity = 2, Trace<W>* trace = nullptr);
+template <class G>
+PathResult<typename G::Weight> dijkstra(const G& graph, size_t source, size_t arity = 2, Trace<typename G::Weight>* trace = nullptr);
 
 // Беллман-Форд: O(V·E), веса любого знака. До V проходов по всем дугам, выход раньше,
 // если проход ничего не улучшил. Улучшение на V-м проходе значит, что из source достижим
 // отрицательный цикл; в неориентированном графе таков любое отрицательное ребро (u-v-u).
-template <class V, class W>
-PathResult<W> bellman_ford(const Graph<V, W>& graph, size_t source, Trace<W>* trace = nullptr);
+template <class G>
+PathResult<typename G::Weight> bellman_ford(const G& graph, size_t source, Trace<typename G::Weight>* trace = nullptr);
 
 #include "algo/shortest_paths.tpp"
 

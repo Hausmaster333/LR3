@@ -1,4 +1,5 @@
 #include "gui/graph_panel.h"
+#include "metro/map.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -85,7 +86,7 @@ void GraphPanel<W>::layout_step() {
         }
     }
     for (size_t vertex = 0; vertex < count; vertex++) {
-        for (const auto& arc : graph->outgoing_edges(vertex)) {
+        for (const auto& arc : graph->edges_from(vertex)) {
             size_t other = arc.to;
             if (other == vertex) continue;
             ImVec2 delta = positions[vertex] - positions[other];
@@ -189,7 +190,7 @@ void GraphPanel<W>::run() {
             queue_arity = algorithm.queue_arity;
             if (record) algorithm.run(*graph, source, &path_trace); // Второй прогон - только ради журнала
             player.reset(path_trace.get_count());
-            if (queue_arity > 0) player.step = 0;
+            player.step = 0;
             say(path_result->has_negative_cycle() ? "Найден отрицательный цикл: расстояния не определены"
                                                   : "Щёлкните вершину, чтобы увидеть путь до неё", false);
         } else {
@@ -265,9 +266,10 @@ void GraphPanel<W>::rebuild_view() {
     } else if (topo_result) {
         std::vector<size_t> in_degree(count, 0);
         for (size_t vertex = 0; vertex < count; vertex++) {
-            for (const auto& arc : graph->outgoing_edges(vertex)) in_degree[arc.to]++;
+            for (const auto& arc : graph->edges_from(vertex)) in_degree[arc.to]++;
         }
-        if (queue_arity > 0) {
+        bool kahn = Registry::topo_sorts[topo_algorithm].run == topological_sort_kahn<Label, W>;
+        if (kahn) {
             for (size_t vertex = 0; vertex < count; vertex++) view.note[vertex] = "вх " + std::to_string(in_degree[vertex]);
         }
         std::optional<PriorityQueue<size_t, Label>> queue;
@@ -293,7 +295,7 @@ void GraphPanel<W>::rebuild_view() {
                     view.mark[step.vertex] = 2;
                     view.current = step.vertex;
                     // Кан выдаёт вершины сразу в ответ, обход - в порядке выхода (ответ - наоборот)
-                    view.note[step.vertex] = (queue_arity > 0 ? "#" : "выход ") + std::to_string(++finished);
+                    view.note[step.vertex] = (kahn ? "#" : "выход ") + std::to_string(++finished);
                     break;
                 case StepKind::Relax:
                     in_degree[step.target]--;
@@ -323,26 +325,9 @@ template <class W>
 void GraphPanel<W>::metro_example() {
     directed = false;
     auto metro = empty_graph(directed);
-    struct Station { const char* name; ImVec2 position; };
-    const Station stations[] = {
-        {"Вокзал", {0, 200}}, {"Депо", {70, 95}}, {"Сосны", {90, -30}},
-        {"Арка", {175, 120}}, {"Рынок", {210, 265}}, {"Музей", {255, 35}},
-        {"Мост", {330, 165}}, {"Сад", {365, -55}}, {"Верфь", {420, 265}},
-        {"Озеро", {470, 65}}, {"Док", {530, 180}}, {"Маяк", {570, 345}},
-        {"Порт", {660, 205}}, {"Мыс", {625, -10}}
-    };
-    struct Link { size_t from, to; int minutes; };
-    const Link links[] = {
-        {0,1,4}, {0,3,10}, {0,4,7}, {1,2,5}, {1,3,2}, {2,5,6},
-        {3,4,3}, {3,5,4}, {3,6,8}, {4,6,4}, {4,8,9}, {5,6,2},
-        {5,7,3}, {6,8,3}, {6,9,4}, {7,9,6}, {8,10,2}, {8,11,5},
-        {9,10,3}, {9,13,4}, {10,12,6}, {11,12,2}
-    };
-    for (const auto& station : stations) metro->add_vertex(station.name);
-    for (const auto& link : links) metro->add_edge(link.from, link.to, W(link.minutes));
-
+    metro::populate(*metro);
     replace_graph(std::move(metro), true);
-    for (size_t i = 0; i < positions.size(); ++i) positions[i] = stations[i].position;
+    for (size_t i = 0; i < positions.size(); ++i) positions[i] = ImVec2(metro::stations[i].x, metro::stations[i].y);
     layout_iterations = 0;
     task = PATHS;
     source = *graph->find_vertex("Вокзал");
@@ -444,10 +429,10 @@ void GraphPanel<W>::draw_algorithm() {
     if (task != previous_task) clear_results();
 
     if (task != TOPO) {
-        const char* preview = Registry::paths[path_algorithm].name;
+        const char* preview = Registry::paths[path_algorithm].name.c_str();
         if (ImGui::BeginCombo("Метод поиска", preview)) {
             for (size_t index = 0; index < Registry::path_count; index++) {
-                if (ImGui::Selectable(Registry::paths[index].name, static_cast<int>(index) == path_algorithm)) {
+                if (ImGui::Selectable(Registry::paths[index].name.c_str(), static_cast<int>(index) == path_algorithm)) {
                     clear_results();
                     path_algorithm = static_cast<int>(index);
                 }
@@ -461,6 +446,7 @@ void GraphPanel<W>::draw_algorithm() {
         if (ImGui::BeginCombo("##topo_algorithm", preview)) {
             for (size_t index = 0; index < Registry::topo_count; index++) {
                 if (ImGui::Selectable(Registry::topo_sorts[index].name, static_cast<int>(index) == topo_algorithm)) {
+                    clear_results();
                     topo_algorithm = static_cast<int>(index);
                 }
             }
@@ -505,7 +491,7 @@ void GraphPanel<W>::draw_queue() {
 template <class W>
 void GraphPanel<W>::draw_results() {
     if (!path_result && !topo_result) return;
-    if (path_result && queue_arity > 0 && player.step < player.total) return;
+    if (path_result && player.step < player.total) return;
     if (!ImGui::CollapsingHeader("Результат", ImGuiTreeNodeFlags_DefaultOpen)) return;
     ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
 
@@ -515,7 +501,7 @@ void GraphPanel<W>::draw_results() {
             size_t v = area->covers.get_label(i);
             ImGui::BulletText("%s — %g мин%s", graph->get_label(v).c_str(),
                               Traits::to_double(path_result->distance.get(v)),
-                              area->covers.outgoing_edges(i).empty() ? " (максимальная)" : "");
+                              area->covers.edges_from(i).empty() ? " (максимальная)" : "");
         }
         return;
     }
@@ -740,7 +726,7 @@ void GraphPanel<W>::draw_canvas() {
     float font = ImGui::GetFontSize() * std::clamp(zoom, 0.6f, 1.4f);
     bool show_weights = zoom > 0.45f && graph->get_edge_count() <= 600;
     bool arrows = graph->is_directed();
-    bool tracing_path = path_result && queue_arity > 0 && player.step < player.total;
+    bool tracing_path = path_result && player.step < player.total;
     std::vector<std::pair<size_t, size_t>> special;
     if (!area && !tracing_path) special = highlighted_arcs();
     auto is_special = [&](size_t from, size_t to) {
@@ -753,7 +739,7 @@ void GraphPanel<W>::draw_canvas() {
     std::vector<WeightLabel> weights; // Рисуются после всех рёбер, чтобы линии их не перечёркивали
 
     for (size_t vertex = 0; !area && vertex < graph->get_vertex_count(); vertex++) {
-        const auto arcs = graph->outgoing_edges(vertex);
+        const auto arcs = graph->edges_from(vertex);
         ImVec2 from = camera.to_screen(positions[vertex]);
         for (const auto& arc : arcs) {
             if (!arrows && arc.to < vertex) continue;
@@ -794,7 +780,7 @@ void GraphPanel<W>::draw_canvas() {
     if (area) {
         const auto& covers = area->covers;
         for (size_t i = 0; i < covers.get_vertex_count(); ++i)
-            for (const auto& edge : covers.outgoing_edges(i))
+            for (const auto& edge : covers.edges_from(i))
                 draw_edge(draw, camera.to_screen(positions[covers.get_label(i)]),
                           camera.to_screen(positions[covers.get_label(edge.to)]), radius, radius,
                           ACCENT, 2.0f * zoom, true, 0);
@@ -813,7 +799,7 @@ void GraphPanel<W>::draw_canvas() {
         if (area) {
             auto station = area->covers.find_vertex(vertex);
             if (!station) continue;
-            fill = area->covers.outgoing_edges(*station).empty() ? SOURCE_BORDER : DONE_FILL;
+            fill = area->covers.edges_from(*station).empty() ? SOURCE_BORDER : DONE_FILL;
         }
         ImU32 border = mark == 1 ? QUEUED_BORDER : VERTEX_BORDER;
         float border_width = 1.5f;

@@ -97,7 +97,7 @@ void HassePanel::layout() {
     std::vector<std::vector<size_t>> below(count); // Кого покрывает вершина снизу
     std::vector<std::vector<size_t>> above(count);
     for (size_t vertex = 0; vertex < count; vertex++) {
-        for (const auto& arc : diagram->covers.outgoing_edges(vertex)) {
+        for (const auto& arc : diagram->covers.edges_from(vertex)) {
             above[vertex].push_back(arc.to);
             below[arc.to].push_back(vertex);
         }
@@ -262,7 +262,7 @@ void HassePanel::draw_canvas() {
     if (!diagram->is_valid()) {
         // Порядка нет: рисуем само отношение, цикл - красным
         for (size_t vertex = 0; vertex < relation.get_vertex_count(); vertex++) {
-            for (const auto& arc : relation.outgoing_edges(vertex)) {
+            for (const auto& arc : relation.edges_from(vertex)) {
                 size_t to = arc.to;
                 if (to == vertex) continue;
                 bool bad = on_cycle(vertex, to);
@@ -293,7 +293,7 @@ void HassePanel::draw_canvas() {
         ImVec2 center = camera.to_screen(positions[vertex]);
         ImU32 fill = VERTEX_FILL;
         if (diagram->is_valid()) {
-            if (diagram->covers.outgoing_edges(vertex).empty()) fill = MAX_FILL;
+            if (diagram->covers.edges_from(vertex).empty()) fill = MAX_FILL;
             bool is_minimal = false;
             for (size_t index = 0; index < diagram->minimal.get_count(); index++) {
                 if (diagram->minimal.get(index) == vertex) is_minimal = true;

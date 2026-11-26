@@ -1,6 +1,8 @@
 #ifndef REGISTRY_H
 #define REGISTRY_H
 
+#include <string>
+
 #include "algo/hasse.h"
 #include "algo/shortest_paths.h"
 #include "algo/topological_sort.h"
@@ -12,7 +14,7 @@
 template <class V, class W>
 struct AlgorithmRegistry {
     struct PathAlgorithm {
-        const char* name;
+        std::string name;
         size_t queue_arity;
         PathResult<W> (*run)(const Graph<V, W>& graph, size_t source, Trace<W>* trace);
     };
@@ -28,37 +30,27 @@ struct AlgorithmRegistry {
         HasseDiagram<V> (*run)(const DirectedGraph<V, W>& relation, Trace<int>* trace);
     };
 
-    static constexpr PathAlgorithm paths[] = {
-        {"Дейкстра (d = 2)", 2, [](const Graph<V, W>& graph, size_t source, Trace<W>* trace) {
-            return dijkstra(graph, source, 2, trace);
-        }},
-        {"Дейкстра (d = 4)", 4, [](const Graph<V, W>& graph, size_t source, Trace<W>* trace) {
-            return dijkstra(graph, source, 4, trace);
-        }},
-        {"Дейкстра (d = 8)", 8, [](const Graph<V, W>& graph, size_t source, Trace<W>* trace) {
-            return dijkstra(graph, source, 8, trace);
-        }},
-        {"Беллман–Форд", 0, [](const Graph<V, W>& graph, size_t source, Trace<W>* trace) {
-            return bellman_ford(graph, source, trace);
-        }},
+    template <size_t Arity>
+    static PathAlgorithm dijkstra_variant() {
+        return {"Дейкстра (d = " + std::to_string(Arity) + ")", Arity,
+                [](const Graph<V, W>& graph, size_t source, Trace<W>* trace) {
+                    return dijkstra(graph, source, Arity, trace);
+                }};
+    }
+
+    static inline const PathAlgorithm paths[] = {
+        dijkstra_variant<2>(), dijkstra_variant<4>(), dijkstra_variant<8>(),
+        {"Беллман–Форд", 0, bellman_ford<Graph<V, W>>},
     };
 
     static constexpr TopoAlgorithm topo_sorts[] = {
-        {"Кан", 2, [](const DirectedGraph<V, W>& graph, Trace<V>* trace) {
-            return topological_sort_kahn(graph, trace);
-        }},
-        {"Обход в глубину", 0, [](const DirectedGraph<V, W>& graph, Trace<V>* trace) {
-            return topological_sort_dfs(graph, trace);
-        }},
+        {"Кан", 2, topological_sort_kahn<V, W>},
+        {"Обход в глубину", 0, topological_sort_dfs<V, W>},
     };
 
     static constexpr HasseAlgorithm hasse[] = {
-        {"Обходы в глубину", [](const DirectedGraph<V, W>& relation, Trace<int>* trace) {
-            return hasse_dfs(relation, trace);
-        }},
-        {"Битовые строки", [](const DirectedGraph<V, W>& relation, Trace<int>* trace) {
-            return hasse_bitset(relation, trace);
-        }},
+        {"Обходы в глубину", hasse_dfs<V, W>},
+        {"Битовые строки", hasse_bitset<V, W>},
     };
 
     static constexpr size_t path_count = sizeof(paths) / sizeof(paths[0]);

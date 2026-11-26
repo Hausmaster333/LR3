@@ -1,7 +1,8 @@
 #ifndef METRO_H
 #define METRO_H
 
-#include "algo/registry.h"
+#include "algo/hasse.h"
+#include "algo/shortest_paths.h"
 
 // Метки диаграммы — исходные номера станций; вершины вне лимита в неё не входят.
 template <class V, class W>
@@ -12,7 +13,7 @@ HasseDiagram<size_t> metro_order(const Graph<V, W>& graph, const PathResult<W>& 
     }
     for (size_t v = 0; v < graph.get_vertex_count(); ++v) {
         auto from = relation.find_vertex(v);
-        for (const auto& edge : graph.outgoing_edges(v)) {
+        for (const auto& edge : graph.edges_from(v)) {
             if (!(edge.weight > W{})) throw std::invalid_argument("Время перегона должно быть положительным");
             if (!from) continue;
             auto to = relation.find_vertex(edge.to);

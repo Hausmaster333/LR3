@@ -1,4 +1,5 @@
-#include "algo/metro.h"
+#include "metro/metro.h"
+#include "app/registry.h"
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
 #include <gtest/gtest.h>
@@ -30,7 +31,7 @@ namespace {
     template <class V, class W>
     W arc_weight(const Graph<V, W>& graph, size_t from, size_t to) {
         W best = WeightTraits<W>::infinity();
-        for (const auto& arc : graph.outgoing_edges(from)) {
+        for (const auto& arc : graph.edges_from(from)) {
             if (arc.to == to && arc.weight < best) best = arc.weight;
         }
         return best;
@@ -278,13 +279,54 @@ TEST(Metro, FifteenMinutesIncludesBoundaryAndReducesExpressLink) {
         EXPECT_EQ(area.maximal.get_count(), 2u);
         EXPECT_FALSE(area.covers.find_vertex(4));
         EXPECT_FALSE(area.covers.find_vertex(5));
-        EXPECT_EQ(area.covers.outgoing_edges(0).size(), 1u);
-        EXPECT_TRUE(area.covers.outgoing_edges(2).empty());
-        EXPECT_TRUE(area.covers.outgoing_edges(3).empty());
+        EXPECT_EQ(area.covers.edges_from(0).size(), 1u);
+        EXPECT_TRUE(area.covers.edges_from(2).empty());
+        EXPECT_TRUE(area.covers.edges_from(3).empty());
     }
     auto isolated = metro_order(graph, dijkstra(graph, 5, 2), 15);
     EXPECT_EQ(isolated.covers.get_vertex_count(), 1u);
     EXPECT_EQ(isolated.covers.get_label(0), 5u);
     graph.add_edge(0, 1, 0);
     EXPECT_THROW(metro_order(graph, dijkstra(graph, 0, 2), 15), std::invalid_argument);
+}
+
+namespace {
+    // Тестовое представление: -1 означает отсутствие дуги, итератор пропускает такие ячейки.
+    struct MatrixGraph {
+        using Weight = int;
+        int cells[4][4] = {{-1, 8, 2, -1}, {-1, -1, -1, -1},
+                           {-1, 3, -1, -1}, {-1, -1, -1, -1}};
+        struct Arc { size_t to; int weight; };
+        struct Cursor {
+            const int* row;
+            size_t col;
+            Cursor(const int* row, size_t col) : row(row), col(col) { skip_empty(); }
+            void skip_empty() { while (col < 4 && row[col] < 0) ++col; }
+            Arc operator*() const { return {col, row[col]}; }
+            Cursor& operator++() { ++col; skip_empty(); return *this; }
+            bool operator!=(const Cursor& other) const { return col != other.col || row != other.row; }
+        };
+        struct Row {
+            const int* cells;
+            Cursor begin() const { return {cells, 0}; }
+            Cursor end() const { return {cells, 4}; }
+        };
+        size_t get_vertex_count() const { return 4; }
+        Row edges_from(size_t v) const { return {cells[v]}; }
+    };
+}
+
+TEST(ShortestPaths, MatrixAndAdjacencyListUseSameAlgorithms) {
+    MatrixGraph matrix;
+    DirectedGraph<int, int> list;
+    for (int i = 0; i < 4; ++i) list.add_vertex(i);
+    list.add_edge(0, 1, 8);
+    list.add_edge(0, 2, 2);
+    list.add_edge(2, 1, 3);
+    auto expected = dijkstra(list, 0);
+    ASSERT_EQ(expected.distance.get(1), 5);
+    for (const auto& result : {dijkstra(matrix, 0), bellman_ford(matrix, 0)}) {
+        for (size_t i = 0; i < 4; ++i)
+            EXPECT_EQ(result.distance.get(i), expected.distance.get(i));
+    }
 }

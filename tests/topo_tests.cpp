@@ -1,4 +1,4 @@
-#include "algo/registry.h"
+#include "app/registry.h"
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
 #include <gtest/gtest.h>
@@ -20,7 +20,7 @@ namespace {
     }
 
     bool has_arc(const DirectedGraph<std::string, int>& graph, size_t from, size_t to) {
-        for (const auto& arc : graph.outgoing_edges(from)) {
+        for (const auto& arc : graph.edges_from(from)) {
             if (arc.to == to) return true;
         }
         return false;
@@ -37,7 +37,7 @@ namespace {
             position[order.get(index)] = index;
         }
         for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
-            for (const auto& arc : graph.outgoing_edges(vertex)) {
+            for (const auto& arc : graph.edges_from(vertex)) {
                 EXPECT_LT(position[vertex], position[arc.to]);
             }
         }

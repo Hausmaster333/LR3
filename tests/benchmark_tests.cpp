@@ -1,4 +1,4 @@
-#include "algo/registry.h"
+#include "app/registry.h"
 #include "bench/graph_benchmark.h"
 #include <gtest/gtest.h>
 #include <cmath>

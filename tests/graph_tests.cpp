@@ -20,8 +20,8 @@ TEST(Graph, BadVertexRejected) {
     graph.add_vertex("a");
     EXPECT_THROW(graph.add_vertex("a"), std::invalid_argument); // Метка занята
     EXPECT_THROW(graph.get_label(1), std::out_of_range);
-    EXPECT_THROW(graph.outgoing_edges(1), std::out_of_range);
-    auto empty = graph.outgoing_edges(0);
+    EXPECT_THROW(graph.edges_from(1), std::out_of_range);
+    auto empty = graph.edges_from(0);
     EXPECT_EQ(empty.begin(), empty.end());
 }
 
@@ -32,8 +32,8 @@ TEST(Graph, DirectedEdges) {
     graph.add_edge(0, 2, 7);
     graph.add_edge(0, 1, 9); // Параллельная дуга
     EXPECT_EQ(graph.get_edge_count(), 3u);
-    EXPECT_EQ(graph.outgoing_edges(0).size(), 3u);
-    EXPECT_EQ(graph.outgoing_edges(1).size(), 0u);
+    EXPECT_EQ(graph.edges_from(0).size(), 3u);
+    EXPECT_EQ(graph.edges_from(1).size(), 0u);
 
     EXPECT_TRUE(graph.remove_edge(0, 1));
     EXPECT_FALSE(graph.remove_edge(1, 0)); // Обратной дуги нет
@@ -52,11 +52,11 @@ TEST(Graph, UndirectedEdgeSeenFromBothEnds) {
     for (int vertex = 0; vertex < 2; vertex++) graph.add_vertex(vertex);
     graph.add_edge(0, 1, 4);
     EXPECT_EQ(graph.get_edge_count(), 1u);
-    EXPECT_EQ(graph.outgoing_edges(1).begin()->to, 0u);
+    EXPECT_EQ(graph.edges_from(1).begin()->to, 0u);
 
     EXPECT_TRUE(graph.remove_edge(1, 0)); // Удаление с другого конца
-    EXPECT_EQ(graph.outgoing_edges(0).size(), 0u);
-    EXPECT_EQ(graph.outgoing_edges(1).size(), 0u);
+    EXPECT_EQ(graph.edges_from(0).size(), 0u);
+    EXPECT_EQ(graph.edges_from(1).size(), 0u);
 }
 
 // Петля u - u хранится одной дугой, а не двумя
@@ -65,7 +65,7 @@ TEST(Graph, UndirectedSelfLoop) {
     graph.add_vertex(0);
     graph.add_edge(0, 0, 1);
     EXPECT_EQ(graph.get_edge_count(), 1u);
-    EXPECT_EQ(graph.outgoing_edges(0).size(), 1u);
+    EXPECT_EQ(graph.edges_from(0).size(), 1u);
     EXPECT_TRUE(graph.remove_edge(0, 0));
     EXPECT_EQ(graph.get_edge_count(), 0u);
 }
@@ -78,9 +78,9 @@ TEST(Graph, UndirectedParallelEdgesStayConsistent) {
     graph.add_edge(0, 1, 3);
     graph.add_edge(0, 1, 8);
     graph.remove_edge(0, 1);
-    ASSERT_EQ(graph.outgoing_edges(0).size(), 1u);
-    ASSERT_EQ(graph.outgoing_edges(1).size(), 1u);
-    EXPECT_EQ(graph.outgoing_edges(0).begin()->weight, graph.outgoing_edges(1).begin()->weight);
+    ASSERT_EQ(graph.edges_from(0).size(), 1u);
+    ASSERT_EQ(graph.edges_from(1).size(), 1u);
+    EXPECT_EQ(graph.edges_from(0).begin()->weight, graph.edges_from(1).begin()->weight);
 }
 
 // Бесконечность означает «пути нет», дуга такого веса бессмысленна
@@ -147,8 +147,8 @@ TEST(GraphText, ParseEdgesVerticesAndComments) {
     parse_graph<int>("a b 5\n  b c   # вес по умолчанию\n\nd\n# комментарий\n", graph);
     ASSERT_EQ(graph.get_vertex_count(), 4u);
     EXPECT_EQ(graph.get_edge_count(), 2u);
-    EXPECT_EQ(graph.outgoing_edges(0).begin()->weight, 5);
-    EXPECT_EQ(graph.outgoing_edges(1).begin()->weight, 1);
+    EXPECT_EQ(graph.edges_from(0).begin()->weight, 5);
+    EXPECT_EQ(graph.edges_from(1).begin()->weight, 1);
     EXPECT_EQ(graph.get_label(3), "d");
 }
 

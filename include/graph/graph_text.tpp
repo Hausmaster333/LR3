@@ -39,7 +39,7 @@ std::string format_graph(const Graph<std::string, W>& graph) {
     std::string text;
     DynamicArray<bool> mentioned(graph.get_vertex_count());
     for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
-        for (const auto& arc : graph.outgoing_edges(vertex)) {
+        for (const auto& arc : graph.edges_from(vertex)) {
             mentioned.get(vertex) = true;
             mentioned.get(arc.to) = true;
             if (!graph.is_directed() && arc.to < vertex) continue;

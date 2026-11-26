@@ -18,14 +18,14 @@ void Graph<V, W>::check_edge(size_t from, size_t to, const W& weight) const {
 
 template <class V, class W>
 void Graph<V, W>::add_arc(size_t from, size_t to, const W& weight) {
-    adjacency.get(from).append(Edge<W>{to, weight});
+    adjacency.get(from).append(Edge{to, weight});
 }
 
 template <class V, class W>
 bool Graph<V, W>::remove_arc(size_t from, size_t to, const W* weight) {
-    MutableArraySequence<Edge<W>>& arcs = adjacency.get(from);
+    MutableArraySequence<Edge>& arcs = adjacency.get(from);
     for (size_t index = 0; index < arcs.get_count(); index++) {
-        const Edge<W>& arc = arcs.get(index);
+        const Edge& arc = arcs.get(index);
         if (arc.to != to || (weight != nullptr && !(arc.weight == *weight))) continue;
         arcs.set(index, arcs.get_last());
         arcs.remove_last();
@@ -41,7 +41,7 @@ size_t Graph<V, W>::add_vertex(const V& label) {
     size_t vertex = labels.get_count();
     labels.append(label);
     try {
-        adjacency.append(MutableArraySequence<Edge<W>>());
+        adjacency.append(MutableArraySequence<Edge>());
         index_of.add(label, vertex);
     } catch (...) {
         if (adjacency.get_count() > vertex) adjacency.remove_last();
@@ -64,9 +64,9 @@ const V& Graph<V, W>::get_label(size_t vertex) const {
 }
 
 template <class V, class W>
-OutgoingEdges<W> Graph<V, W>::outgoing_edges(size_t vertex) const {
+typename Graph<V, W>::EdgeRange Graph<V, W>::edges_from(size_t vertex) const {
     check_vertex(vertex);
-    return OutgoingEdges<W>(adjacency.get(vertex));
+    return EdgeRange(adjacency.get(vertex));
 }
 
 // ---------- DirectedGraph ----------
@@ -108,7 +108,7 @@ template <class V, class W>
 bool UndirectedGraph<V, W>::remove_edge(size_t from, size_t to) {
     this->check_vertex(from);
     this->check_vertex(to);
-    const MutableArraySequence<Edge<W>>& arcs = this->adjacency.get(from);
+    const auto& arcs = this->adjacency.get(from);
     for (size_t index = 0; index < arcs.get_count(); index++) {
         if (arcs.get(index).to != to) continue;
         W weight = arcs.get(index).weight; // Встречная дуга того же ребра - с тем же весом

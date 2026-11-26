@@ -17,7 +17,7 @@ namespace {
     template <class V, class W, class F>
     void for_each_arc(const Graph<V, W>& graph, F visit) {
         for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
-            for (const auto& arc : graph.outgoing_edges(vertex)) visit(vertex, arc);
+            for (const auto& arc : graph.edges_from(vertex)) visit(vertex, arc);
         }
     }
 }
@@ -57,7 +57,7 @@ TEST(Generator, ScaleFreeHasHubs) {
     generate(graph, params_for(Topology::ScaleFree, 2000, 4));
     size_t max_degree = 0;
     for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
-        max_degree = std::max(max_degree, graph.outgoing_edges(vertex).size());
+        max_degree = std::max(max_degree, graph.edges_from(vertex).size());
     }
     EXPECT_NEAR(static_cast<double>(graph.get_edge_count()) / 2000, 2.0, 0.1); // Рёбер ≈ n * степень / 2
     EXPECT_GT(max_degree, 40u); // У случайного графа той же плотности максимум около 12

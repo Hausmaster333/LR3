@@ -1,5 +1,5 @@
 #include "bench/graph_benchmark.h"
-#include "algo/registry.h"
+#include "app/registry.h"
 #include <chrono>
 #include <fstream>
 #include <iomanip>
@@ -66,7 +66,7 @@ std::vector<BenchRow> measure_task(BenchTask task, long long vertices, const Ben
     using Registry = AlgorithmRegistry<int, int>;
     auto cancelled = [cancel] { return cancel != nullptr && cancel->load(); };
     std::vector<BenchRow> rows;
-    auto add_row = [&](const char* name, long long edges, double ms) {
+    auto add_row = [&](const std::string& name, long long edges, double ms) {
         rows.push_back(BenchRow{task, name, vertices, edges, ms});
     };
 
@@ -74,7 +74,7 @@ std::vector<BenchRow> measure_task(BenchTask task, long long vertices, const Ben
         DirectedGraph<int, int> graph = make_bench_graph(params.paths_topology, vertices, params);
         for (const auto& algorithm : Registry::paths) {
             if (cancelled()) break;
-            bool slow = algorithm.queue_arity == 0 && vertices > params.bellman_ford_max_vertices;
+            bool slow = algorithm.run == bellman_ford<Graph<int, int>> && vertices > params.bellman_ford_max_vertices;
             if (slow) continue;
             double ms = average_ms([&] { keep(algorithm.run(graph, 0, nullptr).distance.get_count()); });
             add_row(algorithm.name, static_cast<long long>(graph.get_edge_count()), ms);

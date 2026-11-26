@@ -5,10 +5,11 @@ MutableArraySequence<size_t> depth_first_search(const DirectedGraph<V, W>& graph
                                                 MutableArraySequence<size_t>* postorder,
                                                 Trace<K>* trace, bool skip_loops) {
     enum : unsigned char { WHITE, GRAY, BLACK };
+    using Iterator = decltype(graph.edges_from(size_t{}).begin());
     struct Frame {
         size_t vertex = 0;
-        typename OutgoingEdges<W>::Iterator next{};
-        typename OutgoingEdges<W>::Iterator end{};
+        Iterator next{};
+        Iterator end{};
     };
 
     size_t vertex_count = graph.get_vertex_count();
@@ -22,7 +23,7 @@ MutableArraySequence<size_t> depth_first_search(const DirectedGraph<V, W>& graph
 
         color.get(start) = GRAY;
         stack_position.get(start) = 0;
-        const auto edges = graph.outgoing_edges(start);
+        const auto edges = graph.edges_from(start);
         stack.append(Frame{start, edges.begin(), edges.end()});
         record(trace, StepKind::Visit, start);
         while (stack.get_count() > 0) {
@@ -42,7 +43,7 @@ MutableArraySequence<size_t> depth_first_search(const DirectedGraph<V, W>& graph
             if (color.get(next) == WHITE) {
                 color.get(next) = GRAY;
                 stack_position.get(next) = stack.get_count();
-                const auto edges = graph.outgoing_edges(next);
+                const auto edges = graph.edges_from(next);
                 stack.append(Frame{next, edges.begin(), edges.end()});
                 record(trace, StepKind::Visit, next);
             } else if (color.get(next) == GRAY) {
@@ -78,7 +79,7 @@ TopoResult topological_sort_kahn(const DirectedGraph<V, W>& graph, Trace<V>* tra
     size_t vertex_count = graph.get_vertex_count();
     DynamicArray<size_t> in_degree(vertex_count);
     for (size_t vertex = 0; vertex < vertex_count; vertex++) {
-        for (const auto& arc : graph.outgoing_edges(vertex)) in_degree.get(arc.to)++;
+        for (const auto& arc : graph.edges_from(vertex)) in_degree.get(arc.to)++;
     }
 
     PriorityQueue<size_t, V> ready;
@@ -96,7 +97,7 @@ TopoResult topological_sort_kahn(const DirectedGraph<V, W>& graph, Trace<V>* tra
         result.order.append(vertex);
         record(trace, StepKind::Done, vertex, 0, label);
 
-        for (const auto& arc : graph.outgoing_edges(vertex)) {
+        for (const auto& arc : graph.edges_from(vertex)) {
             size_t next = arc.to;
             record(trace, StepKind::Relax, vertex, next);
             if (--in_degree.get(next) != 0) continue;

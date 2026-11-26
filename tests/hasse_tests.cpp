@@ -1,4 +1,4 @@
-#include "algo/registry.h"
+#include "app/registry.h"
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
 #include "graph/partial_order.h"
@@ -17,7 +17,7 @@ namespace {
     Arcs arcs_of(const Graph<V, W>& graph) {
         Arcs result;
         for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
-            for (const auto& arc : graph.outgoing_edges(vertex)) result.insert({vertex, arc.to});
+            for (const auto& arc : graph.edges_from(vertex)) result.insert({vertex, arc.to});
         }
         return result;
     }
@@ -60,7 +60,7 @@ namespace {
             while (!stack.empty()) {
                 size_t vertex = stack.back();
                 stack.pop_back();
-                for (const auto& arc : graph.outgoing_edges(vertex)) {
+                for (const auto& arc : graph.edges_from(vertex)) {
                     size_t next = arc.to;
                     if (!reach[start][next]) {
                         reach[start][next] = true;

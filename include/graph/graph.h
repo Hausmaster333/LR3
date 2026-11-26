@@ -9,39 +9,36 @@
 
 constexpr size_t NO_VERTEX = static_cast<size_t>(-1);
 
-// Дуга: куда ведёт (индекс вершины) и вес
-template <class W>
-struct Edge {
-    size_t to = 0;
-    W weight = W();
-};
-
-// Диапазон действителен до изменения или уничтожения графа.
-template <class W>
-class OutgoingEdges {
-public:
-    using Iterator = const Edge<W>*;
-
-    explicit OutgoingEdges(const MutableArraySequence<Edge<W>>& arcs)
-        : count(arcs.get_count()), first(count ? &arcs.get(0) : nullptr) {}
-
-    Iterator begin() const { return first; }
-    Iterator end() const { return count ? first + count : first; }
-    size_t size() const { return count; }
-    bool empty() const { return count == 0; }
-private:
-    size_t count;
-    Iterator first;
-};
-
 // Граф на списках смежности. Вершины - индексы 0..V-1 в порядке добавления, у каждой
 // метка V (уникальная, нужен operator<). Алгоритмы работают только с индексами,
 // метки нужны для ввода и показа. Параллельные дуги и петли разрешены.
 template <class V, class W>
 class Graph {
+    public:
+        using Weight = W;
+        struct Edge {
+            size_t to = 0;
+            W weight{};
+        };
+
+        // Диапазон и его итераторы действуют до изменения или уничтожения графа.
+        class EdgeRange {
+            friend class Graph;
+            const Edge* first;
+            size_t count;
+
+            explicit EdgeRange(const MutableArraySequence<Edge>& arcs)
+                : first(arcs.get_count() ? &arcs.get(0) : nullptr), count(arcs.get_count()) {}
+        public:
+            const Edge* begin() const { return first; }
+            const Edge* end() const { return count ? first + count : first; }
+            size_t size() const { return count; }
+            bool empty() const { return count == 0; }
+        };
+
     protected:
         MutableArraySequence<V> labels;
-        MutableArraySequence<MutableArraySequence<Edge<W>>> adjacency; // adjacency[v] - дуги из v
+        MutableArraySequence<MutableArraySequence<Edge>> adjacency; // adjacency[v] - дуги из v
         TreeDictionary<V, size_t> index_of;
         size_t edge_count = 0;
 
@@ -63,7 +60,7 @@ class Graph {
         std::optional<size_t> find_vertex(const V& label) const;
         const V& get_label(size_t vertex) const;
         // Исходящие дуги; у неориентированного графа каждое ребро видно с обоих концов
-        OutgoingEdges<W> outgoing_edges(size_t vertex) const;
+        EdgeRange edges_from(size_t vertex) const;
 
         size_t get_vertex_count() const { return labels.get_count(); }
         size_t get_edge_count() const { return edge_count; }

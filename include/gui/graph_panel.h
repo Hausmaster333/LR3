@@ -1,7 +1,8 @@
 #ifndef GRAPH_PANEL_H
 #define GRAPH_PANEL_H
 
-#include "algo/metro.h"
+#include "metro/metro.h"
+#include "app/registry.h"
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
 #include "gui/canvas.h"

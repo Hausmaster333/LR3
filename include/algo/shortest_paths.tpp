@@ -12,8 +12,9 @@ MutableArraySequence<size_t> PathResult<W>::path_to(size_t target) const {
     return path;
 }
 
-template <class V, class W>
-PathResult<W> make_path_result(const Graph<V, W>& graph, size_t source) {
+template <class G>
+PathResult<typename G::Weight> make_path_result(const G& graph, size_t source) {
+    using W = typename G::Weight;
     if (source >= graph.get_vertex_count()) throw std::out_of_range("Source vertex does not exist");
 
     PathResult<W> result;
@@ -26,12 +27,13 @@ PathResult<W> make_path_result(const Graph<V, W>& graph, size_t source) {
     return result;
 }
 
-template <class V, class W>
-PathResult<W> dijkstra(const Graph<V, W>& graph, size_t source, size_t arity, Trace<W>* trace) {
+template <class G>
+PathResult<typename G::Weight> dijkstra(const G& graph, size_t source, size_t arity, Trace<typename G::Weight>* trace) {
+    using W = typename G::Weight;
     PathResult<W> result = make_path_result(graph, source);
     size_t vertex_count = graph.get_vertex_count();
     for (size_t vertex = 0; vertex < vertex_count; vertex++) {
-        for (const auto& arc : graph.outgoing_edges(vertex)) {
+        for (const auto& arc : graph.edges_from(vertex)) {
             if (arc.weight < WeightTraits<W>::zero()) {
                 throw std::invalid_argument("Dijkstra needs non-negative weights, use Bellman-Ford");
             }
@@ -51,7 +53,7 @@ PathResult<W> dijkstra(const Graph<V, W>& graph, size_t source, size_t arity, Tr
 
         settled.get(current) = true;
         record(trace, StepKind::Visit, current, 0, distance);
-        for (const auto& arc : graph.outgoing_edges(current)) {
+        for (const auto& arc : graph.edges_from(current)) {
             W candidate = WeightTraits<W>::add(distance, arc.weight);
             if (settled.get(arc.to) || !(candidate < result.distance.get(arc.to))) {
                 record(trace, StepKind::Skip, current, arc.to, candidate, &arc.weight);
@@ -68,8 +70,9 @@ PathResult<W> dijkstra(const Graph<V, W>& graph, size_t source, size_t arity, Tr
     return result;
 }
 
-template <class V, class W>
-PathResult<W> bellman_ford(const Graph<V, W>& graph, size_t source, Trace<W>* trace) {
+template <class G>
+PathResult<typename G::Weight> bellman_ford(const G& graph, size_t source, Trace<typename G::Weight>* trace) {
+    using W = typename G::Weight;
     PathResult<W> result = make_path_result(graph, source);
     size_t vertex_count = graph.get_vertex_count();
 
@@ -80,7 +83,7 @@ PathResult<W> bellman_ford(const Graph<V, W>& graph, size_t source, Trace<W>* tr
             W distance = result.distance.get(vertex);
             if (WeightTraits<W>::is_infinite(distance)) continue;
 
-            for (const auto& arc : graph.outgoing_edges(vertex)) {
+            for (const auto& arc : graph.edges_from(vertex)) {
                 W candidate = WeightTraits<W>::add(distance, arc.weight);
                 if (!(candidate < result.distance.get(arc.to))) continue;
                 result.distance.set(arc.to, candidate);

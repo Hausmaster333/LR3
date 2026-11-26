@@ -1,7 +1,7 @@
 #ifndef HASSE_PANEL_H
 #define HASSE_PANEL_H
 
-#include "algo/registry.h"
+#include "app/registry.h"
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
 #include "graph/partial_order.h"
