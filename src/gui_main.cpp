@@ -6,6 +6,8 @@
 #include "imgui_impl_opengl3.h"
 #include "implot.h"
 #include <GLFW/glfw3.h>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 // Шрифт с кириллицей: стандартный шрифт ImGui её не содержит
@@ -101,8 +103,26 @@ int main() {
         return 1;
     }
 
+    int window_width = 1500;
+    int window_height = 900;
+    float default_scale = 1.0f;
+    if (GLFWmonitor* monitor = glfwGetPrimaryMonitor()) {
+        int work_x = 0;
+        int work_y = 0;
+        int work_width = 0;
+        int work_height = 0;
+        glfwGetMonitorWorkarea(monitor, &work_x, &work_y, &work_width, &work_height);
+        if (work_width > 0 && work_height > 0) {
+            const float desktop_scale = std::min(work_width / 1920.0f, work_height / 1080.0f);
+            default_scale = std::max({1.0f, ImGui_ImplGlfw_GetContentScaleForMonitor(monitor),
+                                      std::round(desktop_scale * 4) / 4});
+            window_width = std::min(static_cast<int>(window_width * default_scale), work_width * 9 / 10);
+            window_height = std::min(static_cast<int>(window_height * default_scale), work_height * 9 / 10);
+        }
+    }
+
     glfwWindowHint(GLFW_MAXIMIZED, GLFW_TRUE); // Холсту графа нужно место
-    GLFWwindow* window = glfwCreateWindow(1500, 900, "ЛР-3: алгоритмы на графах", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(window_width, window_height, "ЛР-3: алгоритмы на графах", nullptr, nullptr);
     if (window == nullptr) {
         std::fprintf(stderr, "Failed to create window\n");
         glfwTerminate();
@@ -117,13 +137,8 @@ int main() {
     ImGui::GetIO().IniFilename = nullptr;
     apply_style();
 
-    float x_scale = 1.0f;
-    float y_scale = 1.0f;
-    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
-    if (monitor != nullptr) glfwGetMonitorContentScale(monitor, &x_scale, &y_scale);
-    float dpi_scale = x_scale > 0.0f ? x_scale : 1.0f;
-    ImGui::GetStyle().ScaleAllSizes(dpi_scale);
-    ImGui::GetStyle().FontScaleDpi = dpi_scale;
+    const ImGuiStyle base_style = ImGui::GetStyle();
+    float scale = default_scale;
     load_font();
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -133,10 +148,24 @@ int main() {
         App app; // Разрушается до DestroyContext: поток бенчмарков успевает остановиться
         while (!glfwWindowShouldClose(window)) {
             glfwPollEvents();
+            ImGuiStyle& style = ImGui::GetStyle();
+            if (scale != style.FontScaleDpi) {
+                style = base_style;
+                style.ScaleAllSizes(scale);
+                style.FontScaleDpi = scale;
+            }
             ImGui_ImplOpenGL3_NewFrame();
             ImGui_ImplGlfw_NewFrame();
             ImGui::NewFrame();
 
+            if (ImGui::GetIO().KeyCtrl) {
+                if (ImGui::IsKeyPressed(ImGuiKey_Equal, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, false))
+                    scale = std::min(std::max(4.0f, default_scale), scale + 0.25f);
+                if (ImGui::IsKeyPressed(ImGuiKey_Minus, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract, false))
+                    scale = std::max(1.0f, scale - 0.25f);
+                if (ImGui::IsKeyPressed(ImGuiKey_0, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad0, false))
+                    scale = default_scale;
+            }
             app.draw();
 
             ImGui::Render();
