@@ -7,7 +7,7 @@
 
 template <class W>
 struct PathResult {
-    explicit PathResult(size_t source) : source(source) {}
+    PathResult(size_t vertex_count, size_t source);
 
     size_t source;
     MutableArraySequence<W> distance;
@@ -19,9 +19,6 @@ struct PathResult {
 
     MutableArraySequence<size_t> path_to(size_t target) const;
 };
-
-template <class G>
-PathResult<typename G::Weight> make_path_result(const G& graph, size_t source);
 
 template <class G>
 PathResult<typename G::Weight> dijkstra(const G& graph, size_t source, size_t arity = 2, const StepHandler<typename G::Weight>& on_step = {});

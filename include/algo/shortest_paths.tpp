@@ -14,25 +14,22 @@ MutableArraySequence<size_t> PathResult<W>::path_to(size_t target) const {
     return path;
 }
 
-template <class G>
-PathResult<typename G::Weight> make_path_result(const G& graph, size_t source) {
-    using W = typename G::Weight;
-    if (source >= graph.get_vertex_count()) throw std::out_of_range("Source vertex does not exist");
+template <class W>
+PathResult<W>::PathResult(size_t vertex_count, size_t source) : source(source) {
+    if (source >= vertex_count) throw std::out_of_range("Source vertex does not exist");
 
-    PathResult<W> result(source);
-    for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
-        result.distance.append(WeightTraits<W>::infinity());
-        result.parent.append(vertex);
+    for (size_t vertex = 0; vertex < vertex_count; vertex++) {
+        distance.append(WeightTraits<W>::infinity());
+        parent.append(vertex);
     }
-    result.distance.set(source, WeightTraits<W>::zero());
-    return result;
+    distance.set(source, WeightTraits<W>::zero());
 }
 
 template <class G>
 PathResult<typename G::Weight> dijkstra(const G& graph, size_t source, size_t arity, const StepHandler<typename G::Weight>& on_step) {
     using W = typename G::Weight;
-    PathResult<W> result = make_path_result(graph, source);
     size_t vertex_count = graph.get_vertex_count();
+    PathResult<W> result(vertex_count, source);
     for (size_t vertex = 0; vertex < vertex_count; vertex++) {
         for (const auto& arc : graph.edges_from(vertex)) {
             if (arc.weight < WeightTraits<W>::zero()) {
@@ -74,8 +71,8 @@ PathResult<typename G::Weight> dijkstra(const G& graph, size_t source, size_t ar
 template <class G>
 PathResult<typename G::Weight> bellman_ford(const G& graph, size_t source, const StepHandler<typename G::Weight>& on_step) {
     using W = typename G::Weight;
-    PathResult<W> result = make_path_result(graph, source);
     size_t vertex_count = graph.get_vertex_count();
+    PathResult<W> result(vertex_count, source);
 
     std::optional<size_t> last_relaxed;
     for (size_t round = 0; round < vertex_count; round++) {
