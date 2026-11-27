@@ -1,7 +1,6 @@
 #include "gen/graph_generator.h"
 #include <cmath>
 #include <stdexcept>
-#include <algorithm>
 
 void validate_generator_params(const GeneratorParams& params);
 
@@ -15,16 +14,13 @@ void generate(Graph<W>& graph, const GeneratorParams& params) {
     std::bernoulli_distribution negative(params.negative_share);
     TopologyBuilder builder{params.vertex_count, graph.is_directed(), params.average_degree, random,
                             [&](size_t from, size_t to) {
-                                if (from >= params.vertex_count || to >= params.vertex_count)
-                                    throw std::out_of_range("Topology emitted an invalid vertex");
-                                while (graph.get_vertex_count() <= std::max(from, to)) graph.add_vertex();
                                 double weight = weight_value(random);
                                 if (negative(random)) weight = -std::fabs(weight);
                                 graph.add_edge(from, to, WeightTraits<W>::from_double(weight));
                             }};
     try {
-        params.topology.connect(builder);
         while (graph.get_vertex_count() < params.vertex_count) graph.add_vertex();
+        params.topology.connect(builder);
     } catch (...) {
         graph.clear();
         throw;
