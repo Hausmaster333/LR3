@@ -2,31 +2,28 @@
 #include <stdexcept>
 #include <utility>
 
-// ---------- Enumerator ----------
-
-template <class T>
-BinarySearchTree<T>::Enumerator::Enumerator(const NodePtr& root, int height, ShrdPtr<IteratorState> state)
-    : stack(static_cast<size_t>(height) + 1), depth(0), root(root), state(std::move(state)),
-      expected_version(this->state->version) {
+template <class K, class V>
+BinarySearchTree<K, V>::Enumerator::Enumerator(const NodePtr& root, int height, const WeakPtr<Generation>& generation)
+    : stack(static_cast<size_t>(height) + 1), depth(0), root(root), generation(generation) {
     push_left(root);
 }
 
-template <class T>
-void BinarySearchTree<T>::Enumerator::check_owner() const {
-    if (!state->alive || state->version != expected_version) {
+template <class K, class V>
+void BinarySearchTree<K, V>::Enumerator::check_owner() const {
+    if (generation.expired()) {
         throw std::logic_error("Tree was modified or destroyed during enumeration");
     }
 }
 
-template <class T>
-void BinarySearchTree<T>::Enumerator::push_left(const NodePtr& node) {
+template <class K, class V>
+void BinarySearchTree<K, V>::Enumerator::push_left(const NodePtr& node) {
     if (!node) return;
     stack.set(depth++, node);
     push_left(node->left);
 }
 
-template <class T>
-bool BinarySearchTree<T>::Enumerator::move_next() {
+template <class K, class V>
+bool BinarySearchTree<K, V>::Enumerator::move_next() {
     check_owner();
     if (depth == 0) {
         current.reset();
@@ -37,48 +34,41 @@ bool BinarySearchTree<T>::Enumerator::move_next() {
     return true;
 }
 
-template <class T>
-const T& BinarySearchTree<T>::Enumerator::get_current() const {
+template <class K, class V>
+const TreeEntry<K, V>& BinarySearchTree<K, V>::Enumerator::get_current() const {
     check_owner();
     if (!current) throw std::logic_error("Enumerator has no current element");
     return current->value;
 }
 
-template <class T>
-void BinarySearchTree<T>::Enumerator::reset() {
+template <class K, class V>
+void BinarySearchTree<K, V>::Enumerator::reset() {
     check_owner();
     while (depth > 0) stack.get(--depth).reset();
     current.reset();
     push_left(root);
 }
 
-// ---------- BinarySearchTree ----------
+template <class K, class V>
+BinarySearchTree<K, V>::BinarySearchTree(const BinarySearchTree& other)
+    : root(clone(other.root)), count(other.count) {}
 
-template <class T>
-BinarySearchTree<T>::BinarySearchTree() : count(0), state(ShrdPtr<IteratorState>::make()) {}
-
-template <class T>
-BinarySearchTree<T>::BinarySearchTree(const BinarySearchTree<T>& other)
-    : IEnumerable<T>(other), root(clone(other.root)), count(other.count),
-      state(ShrdPtr<IteratorState>::make()) {}
-
-// Узлы переезжают, источник становится пустым деревом и остаётся рабочим
-template <class T>
-BinarySearchTree<T>::BinarySearchTree(BinarySearchTree<T>&& other) : BinarySearchTree() {
+template <class K, class V>
+BinarySearchTree<K, V>::BinarySearchTree(BinarySearchTree&& other) noexcept {
     swap(other);
 }
 
-template <class T>
-BinarySearchTree<T>& BinarySearchTree<T>::operator=(const BinarySearchTree<T>& other) {
+template <class K, class V>
+BinarySearchTree<K, V>& BinarySearchTree<K, V>::operator=(const BinarySearchTree<K, V>& other) {
     if (this == &other) return *this;
 
-    BinarySearchTree<T> copy(other);
+    BinarySearchTree<K, V> copy(other);
     swap(copy);
     return *this;
 }
 
-template <class T>
-BinarySearchTree<T>& BinarySearchTree<T>::operator=(BinarySearchTree<T>&& other) noexcept {
+template <class K, class V>
+BinarySearchTree<K, V>& BinarySearchTree<K, V>::operator=(BinarySearchTree<K, V>&& other) noexcept {
     if (this == &other) return *this;
 
     swap(other);
@@ -87,29 +77,32 @@ BinarySearchTree<T>& BinarySearchTree<T>::operator=(BinarySearchTree<T>&& other)
     return *this;
 }
 
-template <class T>
-BinarySearchTree<T>::~BinarySearchTree() {
-    state->alive = false;
-}
-
-template <class T>
-void BinarySearchTree<T>::swap(BinarySearchTree<T>& other) noexcept {
+template <class K, class V>
+void BinarySearchTree<K, V>::swap(BinarySearchTree<K, V>& other) noexcept {
     root.swap(other.root);
     std::swap(count, other.count);
-    state->version++;
-    other.state->version++;
+    generation.reset();
+    other.generation.reset();
 }
 
-template <class T>
-void BinarySearchTree<T>::update(const NodePtr& node) {
+template <class K, class V>
+const K& BinarySearchTree<K, V>::key_of(const Entry& entry) {
+    if constexpr (std::is_void_v<V>) {
+        return entry;
+    } else {
+        return entry.key;
+    }
+}
+
+template <class K, class V>
+void BinarySearchTree<K, V>::update(const NodePtr& node) {
     int left_height = height_of(node->left);
     int right_height = height_of(node->right);
     node->height = 1 + (left_height > right_height ? left_height : right_height);
 }
 
-// Левый поворот: node(A, pivot(B, C)) -> pivot(node(A, B), C)
-template <class T>
-void BinarySearchTree<T>::rotate_left(NodePtr& node) {
+template <class K, class V>
+void BinarySearchTree<K, V>::rotate_left(NodePtr& node) {
     NodePtr pivot = std::move(node->right);
     node->right = std::move(pivot->left);
     update(node);
@@ -118,8 +111,8 @@ void BinarySearchTree<T>::rotate_left(NodePtr& node) {
     node = std::move(pivot);
 }
 
-template <class T>
-void BinarySearchTree<T>::rotate_right(NodePtr& node) {
+template <class K, class V>
+void BinarySearchTree<K, V>::rotate_right(NodePtr& node) {
     NodePtr pivot = std::move(node->left);
     node->left = std::move(pivot->right);
     update(node);
@@ -128,8 +121,8 @@ void BinarySearchTree<T>::rotate_right(NodePtr& node) {
     node = std::move(pivot);
 }
 
-template <class T>
-void BinarySearchTree<T>::rebalance(NodePtr& node) {
+template <class K, class V>
+void BinarySearchTree<K, V>::rebalance(NodePtr& node) {
     update(node);
     int balance = height_of(node->left) - height_of(node->right);
 
@@ -148,17 +141,18 @@ void BinarySearchTree<T>::rebalance(NodePtr& node) {
     }
 }
 
-template <class T>
-bool BinarySearchTree<T>::insert_into(NodePtr& node, const T& value) {
+template <class K, class V>
+bool BinarySearchTree<K, V>::insert_into(NodePtr& node, Entry& value) {
     if (!node) {
-        node = NodePtr::make(value);
+        node = NodePtr::make(std::move(value));
         return true;
     }
 
+    const K& key = key_of(value);
     bool inserted = false;
-    if (value < node->value) {
+    if (key < key_of(node->value)) {
         inserted = insert_into(node->left, value);
-    } else if (node->value < value) {
+    } else if (key_of(node->value) < key) {
         inserted = insert_into(node->right, value);
     } else {
         return false;
@@ -168,36 +162,25 @@ bool BinarySearchTree<T>::insert_into(NodePtr& node, const T& value) {
     return inserted;
 }
 
-// Отцепляет минимальный узел поддерева, не копируя значения
-template <class T>
-typename BinarySearchTree<T>::NodePtr BinarySearchTree<T>::detach_min(NodePtr& node) {
-    if (!node->left) {
-        NodePtr min = std::move(node);
-        node = std::move(min->right);
-        return min;
-    }
-
-    NodePtr min = detach_min(node->left);
-    rebalance(node);
-    return min;
-}
-
-template <class T>
-bool BinarySearchTree<T>::remove_from(NodePtr& node, const T& value) {
+template <class K, class V>
+bool BinarySearchTree<K, V>::remove_from(NodePtr& node, const K& key) {
     if (!node) return false;
 
     bool removed = true;
-    if (value < node->value) {
-        removed = remove_from(node->left, value);
-    } else if (node->value < value) {
-        removed = remove_from(node->right, value);
+    if (key < key_of(node->value)) {
+        removed = remove_from(node->left, key);
+    } else if (key_of(node->value) < key) {
+        removed = remove_from(node->right, key);
     } else if (!node->left) {
         node = std::move(node->right);
     } else if (!node->right) {
         node = std::move(node->left);
     } else {
-        // Два ребёнка: на место узла встаёт минимальный из правого поддерева
-        NodePtr successor = detach_min(node->right);
+        NodePtr successor = node->right;
+        while (successor->left)
+            successor = successor->left;
+
+        remove_from(node->right, key_of(successor->value));
         successor->left = std::move(node->left);
         successor->right = std::move(node->right);
         node = std::move(successor);
@@ -207,8 +190,17 @@ bool BinarySearchTree<T>::remove_from(NodePtr& node, const T& value) {
     return removed;
 }
 
-template <class T>
-typename BinarySearchTree<T>::NodePtr BinarySearchTree<T>::clone(const NodePtr& node) {
+template <class K, class V>
+const typename BinarySearchTree<K, V>::NodePtr&
+BinarySearchTree<K, V>::find_link(const NodePtr& node, const K& key) {
+    if (!node) return node;
+    if (key < key_of(node->value)) return find_link(node->left, key);
+    if (key_of(node->value) < key) return find_link(node->right, key);
+    return node;
+}
+
+template <class K, class V>
+typename BinarySearchTree<K, V>::NodePtr BinarySearchTree<K, V>::clone(const NodePtr& node) {
     if (!node) return {};
 
     auto copy = NodePtr::make(node->value);
@@ -218,39 +210,46 @@ typename BinarySearchTree<T>::NodePtr BinarySearchTree<T>::clone(const NodePtr& 
     return copy;
 }
 
-template <class T>
-const typename BinarySearchTree<T>::NodePtr&
-BinarySearchTree<T>::find_link(const NodePtr& node, const T& value) {
-    if (!node) return node;
-    if (value < node->value) return find_link(node->left, value);
-    if (node->value < value) return find_link(node->right, value);
+template <class K, class V>
+bool BinarySearchTree<K, V>::insert(Entry value) {
+    bool inserted = insert_into(root, value);
+    if (inserted) {
+        ++count;
+        generation.reset();
+    }
+    return inserted;
+}
+
+template <class K, class V>
+bool BinarySearchTree<K, V>::remove(const K& key) {
+    bool removed = remove_from(root, key);
+    if (removed) {
+        --count;
+        generation.reset();
+    }
+    return removed;
+}
+
+template <class K, class V>
+const typename BinarySearchTree<K, V>::NodePtr& BinarySearchTree<K, V>::node_at(const K& key) const {
+    const NodePtr& node = find_link(root, key);
+    if (!node) throw std::out_of_range("Key not found");
     return node;
 }
 
-template <class T>
-bool BinarySearchTree<T>::insert(const T& value) {
-    if (!insert_into(root, value)) return false;
-    count++;
-    state->version++;
-    return true;
+template <class K, class V>
+const TreeEntry<K, V>& BinarySearchTree<K, V>::find(const K& key) const {
+    return node_at(key)->value;
 }
 
-template <class T>
-bool BinarySearchTree<T>::remove(const T& value) {
-    if (!remove_from(root, value)) return false;
-    count--;
-    state->version++;
-    return true;
+template <class K, class V>
+auto& BinarySearchTree<K, V>::find_value(const K& key) {
+    static_assert(!std::is_void_v<V>, "A set has no mapped value");
+    return node_at(key)->value.value;
 }
 
-template <class T>
-const T& BinarySearchTree<T>::find(const T& value) const {
-    const NodePtr& node = find_link(root, value);
-    if (!node) throw std::out_of_range("Element not found");
-    return node->value;
-}
-
-template <class T>
-UnqPtr<IEnumerator<T>> BinarySearchTree<T>::get_enumerator() const {
-    return UnqPtr<Enumerator>::make(root, get_height(), state);
+template <class K, class V>
+UnqPtr<IEnumerator<TreeEntry<K, V>>> BinarySearchTree<K, V>::get_enumerator() const {
+    if (!generation) generation = ShrdPtr<Generation>::make();
+    return UnqPtr<Enumerator>::make(root, get_height(), generation);
 }

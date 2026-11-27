@@ -1,4 +1,4 @@
-#include "app/registry.h"
+#include "app/algorithms_hub.h"
 #include "bench/graph_benchmark.h"
 #include <gtest/gtest.h>
 #include <cmath>
@@ -8,12 +8,12 @@
 TEST(BenchmarkTest, MeasureRunsEveryAlgorithmOfTask) {
     BenchParams params;
     params.average_degree = 3;
-    using Registry = AlgorithmRegistry<int, int>;
-    EXPECT_EQ(measure_task(BENCH_PATHS, 1000, params).size(), Registry::path_count);
-    EXPECT_EQ(measure_task(BENCH_TOPO, 1000, params).size(), Registry::topo_count);
+    const auto algorithms = algorithms_hub<int, int>();
+    EXPECT_EQ(measure_task(BENCH_PATHS, 1000, params, algorithms).size(), algorithms.paths.size());
+    EXPECT_EQ(measure_task(BENCH_TOPO, 1000, params, algorithms).size(), algorithms.topo_sorts.size());
 
-    std::vector<BenchRow> rows = measure_task(BENCH_HASSE, 1000, params);
-    ASSERT_EQ(rows.size(), Registry::hasse_count);
+    std::vector<BenchRow> rows = measure_task(BENCH_HASSE, 1000, params, algorithms);
+    ASSERT_EQ(rows.size(), algorithms.hasse.size());
     for (const BenchRow& row : rows) {
         EXPECT_EQ(row.vertices, 1000);
         EXPECT_EQ(row.edges, 3000);
@@ -24,11 +24,11 @@ TEST(BenchmarkTest, MeasureRunsEveryAlgorithmOfTask) {
 TEST(BenchmarkTest, SlowAlgorithmsSkippedAboveLimits) {
     BenchParams params;
     params.average_degree = 2;
-    params.bellman_ford_max_vertices = 1000;
+    params.slow_path_max_vertices = 1000;
     params.hasse_max_vertices = 1000;
-    using Registry = AlgorithmRegistry<int, int>;
-    EXPECT_EQ(measure_task(BENCH_PATHS, 2000, params).size(), Registry::path_count - 1);
-    EXPECT_TRUE(measure_task(BENCH_HASSE, 2000, params).empty());
+    const auto algorithms = algorithms_hub<int, int>();
+    EXPECT_EQ(measure_task(BENCH_PATHS, 2000, params, algorithms).size(), algorithms.paths.size() - 1);
+    EXPECT_TRUE(measure_task(BENCH_HASSE, 2000, params, algorithms).empty());
 }
 
 TEST(BenchmarkTest, CsvRoundTrip) {
@@ -55,4 +55,29 @@ TEST(BenchmarkTest, BadCsvRejected) {
 
 TEST(BenchmarkTest, SizesGoOneTwoFive) {
     EXPECT_EQ(bench_sizes(20000), (std::vector<long long>{1000, 2000, 5000, 10000, 20000}));
+}
+
+TEST(RegistryTest, CustomPathRunsAloneInBenchmark) {
+    AlgorithmRegistry<int, int> algorithms;
+    int calls = 0;
+    algorithms.paths.add({"Custom", [&calls](const Graph<int>& graph, size_t source, const StepHandler<int>& on_step) {
+        ++calls;
+        return dijkstra(graph, source, 3, on_step);
+    }, 3});
+
+    BenchParams params;
+    auto rows = measure_task(BENCH_PATHS, 10, params, algorithms);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows.front().algorithm, "Custom");
+    EXPECT_GT(calls, 0);
+    EXPECT_TRUE(measure_task(BENCH_TOPO, 10, params, algorithms).empty());
+}
+
+TEST(RegistryTest, RejectsIncompleteAndDuplicateEntries) {
+    AlgorithmRegistry<int, int> algorithms;
+    EXPECT_THROW(algorithms.paths.add({"Missing", nullptr}), std::invalid_argument);
+    EXPECT_THROW(algorithms.paths.add({"", bellman_ford<Graph<int>>}), std::invalid_argument);
+    algorithms.paths.add({"Test", bellman_ford<Graph<int>>});
+    EXPECT_THROW(algorithms.paths.add(algorithms.paths[0]), std::invalid_argument);
+    EXPECT_EQ(algorithms.paths.size(), 1u);
 }

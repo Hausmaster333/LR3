@@ -40,6 +40,22 @@ TEST(TreeDictionary, DuplicateKeyIsRejected) {
     EXPECT_EQ(dictionary.get("a"), 1); // Старое значение не перезаписано
 }
 
+TEST(TreeDictionary, LookupOnlyNeedsTheKey) {
+    struct Value {
+        explicit Value(int number) : number(number) {}
+        int number;
+    };
+    TreeDictionary<int, Value> dictionary;
+    dictionary.add(1, Value(7));
+    auto iter = dictionary.get_enumerator();
+    ASSERT_TRUE(iter->move_next());
+    dictionary.get(1).number = 9;
+    EXPECT_EQ(iter->get_current().value.number, 9);
+    dictionary.remove(1);
+    EXPECT_FALSE(dictionary.contains_key(1));
+    EXPECT_THROW(iter->reset(), std::logic_error);
+}
+
 TEST(TreeDictionary, MissingKeyThrows) {
     TreeDictionary<std::string, int> dictionary;
     EXPECT_THROW(dictionary.get("x"), std::out_of_range);

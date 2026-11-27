@@ -4,6 +4,7 @@
 #include "core/dynamic_array.h"
 #include <cstddef>
 #include <optional>
+#include <functional>
 
 // Последовательность из ДЗ-1. Здесь только массивная ветка: графу и очереди нужны
 // доступ по индексу за O(1) и дописывание в конец за амортизированное O(1).
@@ -21,9 +22,9 @@ class Sequence {
 
         UnqPtr<Sequence<T>> get_sub_sequence(size_t start, size_t end) const;
         UnqPtr<Sequence<T>> concat(const Sequence<T>& other) const;
-        UnqPtr<Sequence<T>> map(T (*func)(const T& elem)) const;
-        UnqPtr<Sequence<T>> where(bool (*predicate)(const T& elem)) const;
-        T reduce(T (*func)(const T& accumulator, const T& current), const T& initial_elem) const;
+        UnqPtr<Sequence<T>> map(const std::function<T(const T&)>& func) const;
+        UnqPtr<Sequence<T>> where(const std::function<bool(const T&)>& predicate) const;
+        T reduce(const std::function<T(const T&, const T&)>& func, const T& initial_elem) const;
         UnqPtr<Sequence<T>> slice(std::ptrdiff_t index, std::ptrdiff_t count) const;
         UnqPtr<Sequence<T>> slice(std::ptrdiff_t index, std::ptrdiff_t count, const Sequence<T>& replace_seq) const;
 
@@ -59,7 +60,6 @@ class ArraySequence : public Sequence<T> {
         UnqPtr<IEnumerator<T>> get_enumerator() const override;
 };
 
-// Изменяемая последовательность на массиве. Методы изменения возвращают *this для цепочек.
 template <class T>
 class MutableArraySequence : public ArraySequence<T> {
     protected:

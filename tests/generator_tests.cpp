@@ -1,3 +1,4 @@
+#include "app/graph_topologies.h"
 #include "algo/topological_sort.h"
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
@@ -14,8 +15,8 @@ namespace {
     }
 
     // Вызывает visit(from, arc) для каждой дуги графа
-    template <class V, class W, class F>
-    void for_each_arc(const Graph<V, W>& graph, F visit) {
+    template <class W, class F>
+    void for_each_arc(const Graph<W>& graph, F visit) {
         for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
             for (const auto& arc : graph.edges_from(vertex)) visit(vertex, arc);
         }
@@ -30,16 +31,16 @@ TEST(Generator, EdgeCountsByTopology) {
         size_t directed_edges;
     };
     const Case cases[] = {
-        {Topology::Random, 200, 400},    // n * степень / 2 рёбер, вдвое больше дуг
-        {Topology::Grid, 180, 180},      // Решётка 10 x 10: 2 * 10 * 9
-        {Topology::Tree, 99, 99},        // n - 1
-        {Topology::Dag, 200, 400},
-        {Topology::Complete, 4950, 9900}, // n (n - 1) / 2
+        {topologies::random, 200, 400},    // n * степень / 2 рёбер, вдвое больше дуг
+        {topologies::grid, 180, 180},      // Решётка 10 x 10: 2 * 10 * 9
+        {topologies::tree, 99, 99},        // n - 1
+        {topologies::dag, 200, 400},
+        {topologies::complete, 4950, 9900}, // n (n - 1) / 2
     };
     for (const Case& test : cases) {
-        SCOPED_TRACE(topology_name(test.topology));
-        UndirectedGraph<int, int> undirected;
-        DirectedGraph<int, int> directed;
+        SCOPED_TRACE(test.topology.name);
+        UndirectedGraph<int> undirected;
+        DirectedGraph<int> directed;
         generate(undirected, params_for(test.topology, 100));
         generate(directed, params_for(test.topology, 100));
         EXPECT_EQ(undirected.get_vertex_count(), 100u);
@@ -53,8 +54,8 @@ TEST(Generator, EdgeCountsByTopology) {
 }
 
 TEST(Generator, ScaleFreeHasHubs) {
-    UndirectedGraph<int, int> graph;
-    generate(graph, params_for(Topology::ScaleFree, 2000, 4));
+    UndirectedGraph<int> graph;
+    generate(graph, params_for(topologies::scale_free, 2000, 4));
     size_t max_degree = 0;
     for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
         max_degree = std::max(max_degree, graph.edges_from(vertex).size());
@@ -64,42 +65,42 @@ TEST(Generator, ScaleFreeHasHubs) {
 }
 
 TEST(Generator, DirectedAcyclicShapesHaveNoCycles) {
-    for (Topology topology : {Topology::Dag, Topology::Grid, Topology::Tree, Topology::ScaleFree}) {
-        DirectedGraph<int, int> graph;
+    for (Topology topology : {topologies::dag, topologies::grid, topologies::tree, topologies::scale_free}) {
+        DirectedGraph<int> graph;
         generate(graph, params_for(topology, 500, 6));
-        EXPECT_FALSE(topological_sort_dfs(graph).has_cycle()) << topology_name(topology);
+        EXPECT_FALSE(topological_sort_dfs(graph).has_cycle()) << topology.name;
     }
 }
 
 TEST(Generator, SameSeedSameGraph) {
-    GeneratorParams params = params_for(Topology::Random, 50);
+    GeneratorParams params = params_for(topologies::random, 50);
     params.seed = 9;
-    DirectedGraph<std::string, double> first;
-    DirectedGraph<std::string, double> second;
+    DirectedGraph<double> first;
+    DirectedGraph<double> second;
     generate(first, params);
     generate(second, params);
-    EXPECT_EQ(format_graph(first), format_graph(second));
+    EXPECT_EQ(format_graph(first, numbered_labels(first.get_vertex_count())), format_graph(second, numbered_labels(second.get_vertex_count())));
 }
 
 TEST(Generator, OtherSeedOtherGraph) {
-    GeneratorParams params = params_for(Topology::Random, 50);
+    GeneratorParams params = params_for(topologies::random, 50);
     params.seed = 9;
-    DirectedGraph<std::string, double> first;
+    DirectedGraph<double> first;
     generate(first, params);
 
     params.seed = 10;
-    DirectedGraph<std::string, double> other;
+    DirectedGraph<double> other;
     generate(other, params);
-    EXPECT_NE(format_graph(first), format_graph(other));
+    EXPECT_NE(format_graph(first, numbered_labels(first.get_vertex_count())), format_graph(other, numbered_labels(other.get_vertex_count())));
 }
 
 // Модуль веса в [2, 9], четверть дуг с минусом
 TEST(Generator, WeightsInRangeAndNegativeShare) {
-    GeneratorParams params = params_for(Topology::Random, 1000, 10);
+    GeneratorParams params = params_for(topologies::random, 1000, 10);
     params.min_weight = 2;
     params.max_weight = 9;
     params.negative_share = 0.25;
-    DirectedGraph<int, int> graph;
+    DirectedGraph<int> graph;
     generate(graph, params);
 
     size_t negative = 0;
@@ -112,7 +113,7 @@ TEST(Generator, WeightsInRangeAndNegativeShare) {
 }
 
 TEST(Generator, BadParamsRejected) {
-    DirectedGraph<int, int> graph;
+    DirectedGraph<int> graph;
     GeneratorParams reversed_weights;
     reversed_weights.min_weight = 5;
     reversed_weights.max_weight = 1;
@@ -123,21 +124,57 @@ TEST(Generator, BadParamsRejected) {
     EXPECT_THROW(generate(graph, bad_share), std::invalid_argument);
 
     // Полный граф на 10^5 вершин - это 5 * 10^9 рёбер
-    EXPECT_THROW(generate(graph, params_for(Topology::Complete, 100000)), std::invalid_argument);
+    EXPECT_THROW(generate(graph, params_for(topologies::complete, 100000)), std::invalid_argument);
 }
 
 TEST(Generator, NonEmptyGraphRejected) {
-    DirectedGraph<int, int> graph;
-    generate(graph, params_for(Topology::Tree, 3));
-    EXPECT_THROW(generate(graph, params_for(Topology::Tree, 3)), std::invalid_argument);
+    DirectedGraph<int> graph;
+    generate(graph, params_for(topologies::tree, 3));
+    EXPECT_THROW(generate(graph, params_for(topologies::tree, 3)), std::invalid_argument);
 }
 
 TEST(Generator, TinyGraphs) {
-    for (int topology = 0; topology < TOPOLOGY_COUNT; topology++) {
+    for (const auto& option : graph_topologies) {
         for (size_t count : {0, 1, 2}) {
-            DirectedGraph<int, int> graph;
-            EXPECT_NO_THROW(generate(graph, params_for(static_cast<Topology>(topology), count)));
+            DirectedGraph<int> graph;
+            EXPECT_NO_THROW(generate(graph, params_for(option.topology, count)));
             EXPECT_EQ(graph.get_vertex_count(), count);
         }
     }
+}
+
+TEST(Generator, CustomStarUsesTheSameWeightsAndVertices) {
+    size_t center = 2;
+    Topology star{"Звезда", [center](TopologyBuilder& build) {
+        for (size_t v = 0; v < build.vertex_count; ++v) {
+            if (v != center) build.edge(center, v);
+        }
+    }};
+    auto params = params_for(star, 5);
+    params.min_weight = params.max_weight = 7;
+    DirectedGraph<int> graph;
+    generate(graph, params);
+    ASSERT_EQ(graph.get_vertex_count(), 5u);
+    ASSERT_EQ(graph.get_edge_count(), 4u);
+    ASSERT_EQ(graph.edges_from(center).size(), 4u);
+    size_t expected = 0;
+    for (const auto& edge : graph.edges_from(center)) {
+        if (expected == center) ++expected;
+        EXPECT_EQ(edge.to, expected++);
+        EXPECT_EQ(edge.weight, 7);
+    }
+}
+
+TEST(Generator, FailedTopologyLeavesGraphEmptyForRetry) {
+    DirectedGraph<int> graph;
+    auto params = params_for({"Broken", [](TopologyBuilder& build) {
+        build.edge(0, 1);
+        build.edge(1, build.vertex_count);
+    }}, 4);
+    EXPECT_THROW(generate(graph, params), std::out_of_range);
+    EXPECT_EQ(graph.get_vertex_count(), 0u);
+    EXPECT_EQ(graph.get_edge_count(), 0u);
+    params.topology = topologies::tree;
+    generate(graph, params);
+    EXPECT_EQ(graph.get_edge_count(), 3u);
 }

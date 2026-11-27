@@ -22,14 +22,12 @@ class DynamicArray {
         ~DynamicArray();
 
         const T& get(size_t index) const;
-        T& get(size_t index); // Изменение элемента на месте; перечислители не сбрасывает
+        T& get(size_t index);
         size_t get_size() const;
         void set(size_t index, const T& value);
         void resize(size_t new_size);
         void swap(DynamicArray<T>& other) noexcept;
 
-        // Читает через get() по ссылке на массив, адрес данных не хранит. Состояние проверяется
-        // до любого чтения: после изменения или уничтожения массива - исключение, а не чужая память.
         class Enumerator : public IEnumerator<T> {
             private:
                 const DynamicArray<T>& array;

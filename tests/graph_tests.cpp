@@ -1,33 +1,33 @@
 #include "graph/graph_text.h"
 #include <gtest/gtest.h>
-#include <chrono>
 #include <string>
 
-using std::chrono::minutes;
 
 TEST(Graph, VerticesByLabel) {
-    DirectedGraph<std::string, int> graph;
-    EXPECT_EQ(graph.add_vertex("a"), 0u);
-    EXPECT_EQ(graph.add_vertex("b"), 1u);
+    DirectedGraph<int> graph;
+    VertexLabels<std::string> names;
+    EXPECT_EQ(names.add_vertex(graph, "a"), 0u);
+    EXPECT_EQ(names.add_vertex(graph, "b"), 1u);
     EXPECT_EQ(graph.get_vertex_count(), 2u);
-    EXPECT_EQ(*graph.find_vertex("b"), 1u);
-    EXPECT_FALSE(graph.find_vertex("c").has_value());
-    EXPECT_EQ(graph.get_label(1), "b");
+    EXPECT_EQ(*names.find("b"), 1u);
+    EXPECT_FALSE(names.find("c").has_value());
+    EXPECT_EQ(names.get(1), "b");
+    EXPECT_THROW(names.add_vertex(graph, "a"), std::invalid_argument);
+    EXPECT_EQ(graph.get_vertex_count(), 2u);
+    EXPECT_EQ(names.size(), 2u);
 }
 
 TEST(Graph, BadVertexRejected) {
-    DirectedGraph<std::string, int> graph;
-    graph.add_vertex("a");
-    EXPECT_THROW(graph.add_vertex("a"), std::invalid_argument); // Метка занята
-    EXPECT_THROW(graph.get_label(1), std::out_of_range);
+    DirectedGraph<int> graph;
+    graph.add_vertex();
     EXPECT_THROW(graph.edges_from(1), std::out_of_range);
     auto empty = graph.edges_from(0);
     EXPECT_EQ(empty.begin(), empty.end());
 }
 
 TEST(Graph, DirectedEdges) {
-    DirectedGraph<int, int> graph;
-    for (int vertex = 0; vertex < 3; vertex++) graph.add_vertex(vertex);
+    DirectedGraph<int> graph;
+    for (int vertex = 0; vertex < 3; vertex++) graph.add_vertex();
     graph.add_edge(0, 1, 5);
     graph.add_edge(0, 2, 7);
     graph.add_edge(0, 1, 9); // Параллельная дуга
@@ -41,15 +41,15 @@ TEST(Graph, DirectedEdges) {
 }
 
 TEST(Graph, EdgeToMissingVertexRejected) {
-    DirectedGraph<int, int> graph;
-    for (int vertex = 0; vertex < 3; vertex++) graph.add_vertex(vertex);
+    DirectedGraph<int> graph;
+    for (int vertex = 0; vertex < 3; vertex++) graph.add_vertex();
     EXPECT_THROW(graph.add_edge(0, 3, 1), std::out_of_range);
     EXPECT_THROW(graph.remove_edge(5, 0), std::out_of_range);
 }
 
 TEST(Graph, UndirectedEdgeSeenFromBothEnds) {
-    UndirectedGraph<int, int> graph;
-    for (int vertex = 0; vertex < 2; vertex++) graph.add_vertex(vertex);
+    UndirectedGraph<int> graph;
+    for (int vertex = 0; vertex < 2; vertex++) graph.add_vertex();
     graph.add_edge(0, 1, 4);
     EXPECT_EQ(graph.get_edge_count(), 1u);
     EXPECT_EQ(graph.edges_from(1).begin()->to, 0u);
@@ -61,8 +61,8 @@ TEST(Graph, UndirectedEdgeSeenFromBothEnds) {
 
 // Петля u - u хранится одной дугой, а не двумя
 TEST(Graph, UndirectedSelfLoop) {
-    UndirectedGraph<int, int> graph;
-    graph.add_vertex(0);
+    UndirectedGraph<int> graph;
+    graph.add_vertex();
     graph.add_edge(0, 0, 1);
     EXPECT_EQ(graph.get_edge_count(), 1u);
     EXPECT_EQ(graph.edges_from(0).size(), 1u);
@@ -72,9 +72,9 @@ TEST(Graph, UndirectedSelfLoop) {
 
 // Из двух параллельных рёбер с разным весом удаляются обе дуги одного ребра
 TEST(Graph, UndirectedParallelEdgesStayConsistent) {
-    UndirectedGraph<int, int> graph;
-    graph.add_vertex(0);
-    graph.add_vertex(1);
+    UndirectedGraph<int> graph;
+    graph.add_vertex();
+    graph.add_vertex();
     graph.add_edge(0, 1, 3);
     graph.add_edge(0, 1, 8);
     graph.remove_edge(0, 1);
@@ -85,23 +85,23 @@ TEST(Graph, UndirectedParallelEdgesStayConsistent) {
 
 // Бесконечность означает «пути нет», дуга такого веса бессмысленна
 TEST(Graph, InfiniteWeightRejected) {
-    DirectedGraph<int, double> graph;
-    graph.add_vertex(0);
+    DirectedGraph<double> graph;
+    graph.add_vertex();
     EXPECT_THROW(graph.add_edge(0, 0, WeightTraits<double>::infinity()), std::invalid_argument);
 }
 
 TEST(Graph, CopyIsDeep) {
-    DirectedGraph<std::string, int> graph;
-    graph.add_vertex("a");
-    graph.add_vertex("b");
+    DirectedGraph<int> graph;
+    graph.add_vertex();
+    graph.add_vertex();
     graph.add_edge(0, 1, 1);
 
-    DirectedGraph<std::string, int> copy = graph;
-    copy.add_vertex("c");
+    DirectedGraph<int> copy = graph;
+    copy.add_vertex();
     copy.add_edge(1, 2, 1);
     EXPECT_EQ(graph.get_vertex_count(), 2u);
     EXPECT_EQ(graph.get_edge_count(), 1u);
-    EXPECT_FALSE(graph.find_vertex("c").has_value());
+    EXPECT_EQ(copy.get_vertex_count(), 3u);
 }
 
 // Сложение не переполняется: всё, что выше бесконечности, остаётся бесконечностью
@@ -125,37 +125,23 @@ TEST(WeightTraits, InfinityPrintsAsInf) {
     EXPECT_EQ(WeightTraits<int>::to_string(WeightTraits<int>::infinity()), "inf");
 }
 
-TEST(WeightTraits, MinutesAsHoursAndMinutes) {
-    using Traits = WeightTraits<minutes>;
-    EXPECT_EQ(Traits::parse("1:30"), minutes(90));
-    EXPECT_EQ(Traits::parse("45"), minutes(45));
-    EXPECT_EQ(Traits::parse("-0:15"), minutes(-15));
-    EXPECT_EQ(Traits::to_string(minutes(125)), "2:05");
-    EXPECT_EQ(Traits::to_string(minutes(-15)), "-0:15");
-    EXPECT_TRUE(Traits::is_infinite(Traits::add(Traits::infinity(), minutes(5))));
-}
-
-TEST(WeightTraits, BadMinutesRejected) {
-    using Traits = WeightTraits<minutes>;
-    EXPECT_THROW(Traits::parse("1:75"), std::invalid_argument); // Минут больше 59
-    EXPECT_THROW(Traits::parse("1:5"), std::invalid_argument);  // Минуты - двумя цифрами
-}
-
 // Строка "a b 5" - дуга с весом, "a b" - вес 1, одинокая метка - вершина без дуг
 TEST(GraphText, ParseEdgesVerticesAndComments) {
-    DirectedGraph<std::string, int> graph;
-    parse_graph<int>("a b 5\n  b c   # вес по умолчанию\n\nd\n# комментарий\n", graph);
+    DirectedGraph<int> graph;
+    VertexLabels<std::string> graph_names;
+    parse_graph<int>("a b 5\n  b c   # вес по умолчанию\n\nd\n# комментарий\n", graph, graph_names);
     ASSERT_EQ(graph.get_vertex_count(), 4u);
     EXPECT_EQ(graph.get_edge_count(), 2u);
     EXPECT_EQ(graph.edges_from(0).begin()->weight, 5);
     EXPECT_EQ(graph.edges_from(1).begin()->weight, 1);
-    EXPECT_EQ(graph.get_label(3), "d");
+    EXPECT_EQ(graph_names.get(3), "d");
 }
 
 TEST(GraphText, ErrorNamesTheLine) {
-    DirectedGraph<std::string, int> graph;
+    DirectedGraph<int> graph;
+    VertexLabels<std::string> graph_names;
     try {
-        parse_graph<int>("a b 1\na b c d\n", graph);
+        parse_graph<int>("a b 1\na b c d\n", graph, graph_names);
         FAIL() << "expected an error";
     } catch (const std::invalid_argument& error) {
         EXPECT_EQ(std::string(error.what()).rfind("Line 2:", 0), 0u); // Сообщение начинается с номера строки
@@ -163,18 +149,21 @@ TEST(GraphText, ErrorNamesTheLine) {
 }
 
 TEST(GraphText, BadWeightRejected) {
-    DirectedGraph<std::string, int> graph;
-    EXPECT_THROW(parse_graph<int>("a b x\n", graph), std::invalid_argument);
+    DirectedGraph<int> graph;
+    VertexLabels<std::string> graph_names;
+    EXPECT_THROW(parse_graph<int>("a b x\n", graph, graph_names), std::invalid_argument);
 }
 
 TEST(GraphText, FormatRoundTrip) {
-    UndirectedGraph<std::string, minutes> graph;
-    parse_graph<minutes>("a b 1:30\nb c 0:05\nlonely\n", graph);
-    std::string text = format_graph(graph);
+    UndirectedGraph<double> graph;
+    VertexLabels<std::string> graph_names;
+    parse_graph<double>("a b 1.5\nb c 0.25\nlonely\n", graph, graph_names);
+    std::string text = format_graph(graph, graph_names);
 
-    UndirectedGraph<std::string, minutes> again;
-    parse_graph<minutes>(text, again);
+    UndirectedGraph<double> again;
+    VertexLabels<std::string> again_names;
+    parse_graph<double>(text, again, again_names);
     EXPECT_EQ(again.get_vertex_count(), 4u);
     EXPECT_EQ(again.get_edge_count(), 2u);
-    EXPECT_EQ(format_graph(again), text);
+    EXPECT_EQ(format_graph(again, again_names), text);
 }

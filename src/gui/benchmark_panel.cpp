@@ -15,7 +15,7 @@ void BenchmarkPanel::start() {
     for (int step = 0; step < max_exponent; step++) params.max_vertices *= 10;
     params.hasse_max_vertices = hasse_limit;
     params.average_degree = degree;
-    params.paths_topology = PATH_TOPOLOGIES[topology];
+    params.paths_topology = path_topologies[topology].topology;
     params.seed = static_cast<unsigned>(seed);
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -34,7 +34,7 @@ void BenchmarkPanel::start() {
                     set_status(std::string("Замер: ") + bench_task_name(static_cast<BenchTask>(task))
                                + ", n = " + std::to_string(vertices) + " ...");
                     std::vector<BenchRow> rows = measure_task(static_cast<BenchTask>(task), vertices,
-                                                                  run_params, &cancel);
+                                                              run_params, algorithms, &cancel);
                     std::lock_guard<std::mutex> lock(mutex);
                     results.insert(results.end(), rows.begin(), rows.end());
                 }
@@ -62,9 +62,9 @@ void BenchmarkPanel::draw_controls() {
     ImGui::SliderFloat("степень", &degree, 1, 20, "%.0f");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(160 * scale);
-    if (ImGui::BeginCombo("граф для путей", topology_name(PATH_TOPOLOGIES[topology]))) {
-        for (int index = 0; index < 3; index++) {
-            if (ImGui::Selectable(topology_name(PATH_TOPOLOGIES[index]), index == topology)) topology = index;
+    if (ImGui::BeginCombo("граф для путей", path_topologies[topology].topology.name)) {
+        for (int index = 0; index < static_cast<int>(std::size(path_topologies)); index++) {
+            if (ImGui::Selectable(path_topologies[index].topology.name, index == topology)) topology = index;
         }
         ImGui::EndCombo();
     }

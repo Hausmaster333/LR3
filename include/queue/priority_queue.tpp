@@ -18,7 +18,6 @@ std::optional<T> PriorityQueue<T, K>::try_get_last() const {
     return get_last();
 }
 
-// Родитель элемента index - (index - 1) / arity, дети - arity * index + 1 ... + arity
 template <class T, class K>
 void PriorityQueue<T, K>::sift_up(size_t index) {
     Entry moving = heap.get(index);

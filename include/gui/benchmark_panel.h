@@ -12,17 +12,15 @@
 #include <thread>
 #include <vector>
 
-// Замеры идут в фоновом потоке, чтобы окно не зависало; результаты под mutex
 class BenchmarkPanel {
     private:
+        const AlgorithmRegistry<int, int> algorithms;
         BenchParams params;
         int max_exponent = 5;
         int hasse_limit = 5000;
         float degree = 8;
-        int topology = 0; // Индекс в PATH_TOPOLOGIES
+        int topology = 0; // Индекс в path_topologies
         int seed = 42;
-
-        static constexpr Topology PATH_TOPOLOGIES[] = {Topology::Random, Topology::Grid, Topology::ScaleFree};
 
         std::thread worker;
         std::atomic<bool> running{false};
@@ -32,16 +30,16 @@ class BenchmarkPanel {
         std::string status = "Готово к запуску";
 
         std::string csv_path = "benchmarks/results.csv";
-        bool per_edge = false; // Нс на одно ребро вместо общего времени
+        bool per_edge = false;
 
         void set_status(const std::string& text);
         void start();
         void draw_controls();
 
-        // По линии на алгоритм задачи; имена берутся из самих строк, так что CSV тоже рисуется
         void plot_task(BenchTask task, const char* title, const std::vector<BenchRow>& data, ImVec2 size);
         static void draw_table(const std::vector<BenchRow>& data);
     public:
+        explicit BenchmarkPanel(AlgorithmRegistry<int, int> registry) : algorithms(std::move(registry)) {}
         ~BenchmarkPanel();
         void draw();
 };

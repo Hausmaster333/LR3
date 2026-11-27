@@ -1,5 +1,6 @@
 #include "bench/graph_benchmark.h"
-#include "app/registry.h"
+#include "algo/hasse.h"
+#include "algo/shortest_paths.h"
 #include <chrono>
 #include <fstream>
 #include <iomanip>
@@ -47,7 +48,7 @@ static double average_ms(F run) {
     return total / runs;
 }
 
-static DirectedGraph<int, int> make_bench_graph(Topology topology, long long vertices, const BenchParams& params) {
+static DirectedGraph<int> make_bench_graph(Topology topology, long long vertices, const BenchParams& params) {
     GeneratorParams generator;
     generator.topology = topology;
     generator.vertex_count = static_cast<size_t>(vertices);
@@ -55,15 +56,14 @@ static DirectedGraph<int, int> make_bench_graph(Topology topology, long long ver
     generator.min_weight = 1;
     generator.max_weight = 100;
     generator.seed = params.seed;
-    DirectedGraph<int, int> graph;
+    DirectedGraph<int> graph;
     generate(graph, generator);
     return graph;
 }
 
 std::vector<BenchRow> measure_task(BenchTask task, long long vertices, const BenchParams& params,
-                                   const std::atomic<bool>* cancel) {
+                                   const AlgorithmRegistry<int, int>& algorithms, const std::atomic<bool>* cancel) {
     if (vertices <= 0 || vertices > 100000000LL) throw std::invalid_argument("Bad benchmark size");
-    using Registry = AlgorithmRegistry<int, int>;
     auto cancelled = [cancel] { return cancel != nullptr && cancel->load(); };
     std::vector<BenchRow> rows;
     auto add_row = [&](const std::string& name, long long edges, double ms) {
@@ -71,24 +71,23 @@ std::vector<BenchRow> measure_task(BenchTask task, long long vertices, const Ben
     };
 
     if (task == BENCH_PATHS) {
-        DirectedGraph<int, int> graph = make_bench_graph(params.paths_topology, vertices, params);
-        for (const auto& algorithm : Registry::paths) {
+        DirectedGraph<int> graph = make_bench_graph(params.paths_topology, vertices, params);
+        for (const auto& algorithm : algorithms.paths) {
             if (cancelled()) break;
-            bool slow = algorithm.run == bellman_ford<Graph<int, int>> && vertices > params.bellman_ford_max_vertices;
-            if (slow) continue;
+            if (algorithm.limit_benchmark_size && vertices > params.slow_path_max_vertices) continue;
             double ms = average_ms([&] { keep(algorithm.run(graph, 0, nullptr).distance.get_count()); });
             add_row(algorithm.name, static_cast<long long>(graph.get_edge_count()), ms);
         }
     } else if (task == BENCH_TOPO) {
-        DirectedGraph<int, int> graph = make_bench_graph(Topology::Dag, vertices, params);
-        for (const auto& algorithm : Registry::topo_sorts) {
+        DirectedGraph<int> graph = make_bench_graph(topologies::dag, vertices, params);
+        for (const auto& algorithm : algorithms.topo_sorts) {
             if (cancelled()) break;
-            double ms = average_ms([&] { keep(algorithm.run(graph, nullptr).order.get_count()); });
+            double ms = average_ms([&] { keep(algorithm.run(graph, [](size_t v) { return static_cast<int>(v); }, nullptr).order.get_count()); });
             add_row(algorithm.name, static_cast<long long>(graph.get_edge_count()), ms);
         }
     } else if (task == BENCH_HASSE && vertices <= params.hasse_max_vertices) {
-        DirectedGraph<int, int> relation = make_bench_graph(Topology::Dag, vertices, params);
-        for (const auto& algorithm : Registry::hasse) {
+        DirectedGraph<int> relation = make_bench_graph(topologies::dag, vertices, params);
+        for (const auto& algorithm : algorithms.hasse) {
             if (cancelled()) break;
             double ms = average_ms([&] { keep(algorithm.run(relation, nullptr).covers.get_edge_count()); });
             add_row(algorithm.name, static_cast<long long>(relation.get_edge_count()), ms);

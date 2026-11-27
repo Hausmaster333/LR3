@@ -20,36 +20,40 @@ std::string HassePanel::subset_label(const int& mask) {
 }
 
 template <class T>
-DirectedGraph<std::string, int> HassePanel::from_order(const PartialOrder<T>& order, Label (*label)(const T&)) {
+DirectedGraph<int> HassePanel::from_order(const PartialOrder<T>& order, const std::function<Label(const T&)>& label, VertexLabels<Label>& names) {
     std::optional<OrderViolation> violation = order.find_violation();
     if (violation) throw std::invalid_argument("Отношение - не частичный порядок");
-    return order.template to_graph<Label>(label);
+    for (size_t v = 0; v < order.get_count(); ++v) names.add(label(order.get(v)));
+    return order.to_graph();
 }
 
 void HassePanel::build_relation() {
     try {
-        DirectedGraph<Label, int> next;
+        DirectedGraph<int> next;
+        VertexLabels<Label> next_names;
         if (source == DIVISORS) {
             MutableArraySequence<int> numbers;
             for (int number = 1; number <= divisors_limit; number++) numbers.append(number);
             next = from_order<int>(PartialOrder<int>(numbers, [](const int& a, const int& b) { return b % a == 0; }),
-                                   number_label);
+                                   number_label, next_names);
         } else if (source == SUBSETS) {
             MutableArraySequence<int> masks;
             for (int mask = 0; mask < (1 << subset_size); mask++) masks.append(mask);
             next = from_order<int>(PartialOrder<int>(masks, [](const int& a, const int& b) { return (a & ~b) == 0; }),
-                                   subset_label);
+                                   subset_label, next_names);
         } else if (source == PAIRS) {
-            parse_graph(pairs_text, next);
+            parse_graph(pairs_text, next, next_names);
         } else {
             GeneratorParams params;
-            params.topology = Topology::Dag;
+            params.topology = topologies::dag;
             params.vertex_count = static_cast<size_t>(dag_vertices);
             params.average_degree = dag_degree;
             params.seed = static_cast<unsigned>(seed);
             generate(next, params);
+            next_names = numbered_labels(next.get_vertex_count());
         }
         relation = std::move(next);
+        names = std::move(next_names);
         say("", false);
         run();
     } catch (const std::exception& error) {
@@ -58,21 +62,22 @@ void HassePanel::build_relation() {
 }
 
 void HassePanel::run() {
-    const auto& chosen = Registry::hasse[algorithm];
+    if (algorithms.hasse.size() == 0) return;
+    const auto& chosen = algorithms.hasse[algorithm];
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
     diagram = chosen.run(relation, nullptr);
     elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-    trace = Trace<int>();
-    if (drawable()) chosen.run(relation, &trace); // Второй прогон - только ради журнала
+    trace = StepHistory<int>();
+    if (drawable()) chosen.run(relation, append_steps_to(trace)); // Второй прогон - только ради журнала
     player.reset(trace.get_count());
     topo_order.clear();
     if (!diagram->is_valid()) {
         std::string cycle;
         for (size_t index = 0; index < diagram->cycle.get_count(); index++) {
-            cycle += relation.get_label(diagram->cycle.get(index)) + " ≤ ";
+            cycle += names.get(diagram->cycle.get(index)) + " ≤ ";
         }
-        say("Не порядок: есть цикл " + cycle + relation.get_label(diagram->cycle.get(0)), true);
+        say("Не порядок: есть цикл " + cycle + names.get(diagram->cycle.get(0)), true);
     }
     layout();
 }
@@ -138,7 +143,7 @@ void HassePanel::layout() {
 std::string HassePanel::labels_of(const MutableArraySequence<size_t>& vertices) const {
     std::string text;
     for (size_t index = 0; index < vertices.get_count(); index++) {
-        text += (index ? ", " : "") + relation.get_label(vertices.get(index));
+        text += (index ? ", " : "") + names.get(vertices.get(index));
     }
     return text;
 }
@@ -171,9 +176,13 @@ void HassePanel::draw_source() {
 
 void HassePanel::draw_algorithm() {
     if (!ImGui::CollapsingHeader("Алгоритм", ImGuiTreeNodeFlags_DefaultOpen)) return;
-    if (ImGui::BeginCombo("##hasse_algorithm", Registry::hasse[algorithm].name)) {
-        for (size_t index = 0; index < Registry::hasse_count; index++) {
-            if (ImGui::Selectable(Registry::hasse[index].name, static_cast<int>(index) == algorithm)) {
+    if (algorithms.hasse.size() == 0) {
+        ImGui::TextDisabled("Нет алгоритмов построения диаграммы");
+        return;
+    }
+    if (ImGui::BeginCombo("##hasse_algorithm", algorithms.hasse[algorithm].name.c_str())) {
+        for (size_t index = 0; index < algorithms.hasse.size(); index++) {
+            if (ImGui::Selectable(algorithms.hasse[index].name.c_str(), static_cast<int>(index) == algorithm)) {
                 algorithm = static_cast<int>(index);
                 run();
             }
@@ -199,18 +208,18 @@ void HassePanel::draw_summary() {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(IM_COL32(240, 160, 80, 255)));
     ImGui::TextWrapped("Максимальные: %s", labels_of(diagram->maximal).c_str());
     ImGui::PopStyleColor();
-    if (ImGui::Button("Топосортировка диаграммы")) {
-        TopoResult sorted = AlgorithmRegistry<Label, int>::topo_sorts[0].run(diagram->covers, nullptr);
+    if (algorithms.topo_sorts.size() && ImGui::Button("Топосортировка диаграммы")) {
+        TopoResult sorted = algorithms.topo_sorts[0].run(diagram->covers, [this](size_t v) { return names.get(v); }, nullptr);
         topo_order = labels_of(sorted.order);
     }
     if (!topo_order.empty()) ImGui::TextWrapped("%s", topo_order.c_str());
 }
 
-size_t HassePanel::vertex_at(ImVec2 screen) const {
+std::optional<size_t> HassePanel::vertex_at(ImVec2 screen) const {
     for (size_t vertex = positions.size(); vertex > 0; vertex--) {
         if (length(camera.to_screen(positions[vertex - 1]) - screen) <= RADIUS * camera.zoom) return vertex - 1;
     }
-    return NO_VERTEX;
+    return std::nullopt;
 }
 
 void HassePanel::handle_mouse(bool hovered) {
@@ -218,10 +227,10 @@ void HassePanel::handle_mouse(bool hovered) {
     if (hovered && io.MouseWheel != 0) camera.zoom_at(io.MousePos, io.MouseWheel);
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) dragging = vertex_at(io.MousePos);
     if (ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-        if (dragging != NO_VERTEX) positions[dragging] = camera.to_world(io.MousePos);
+        if (dragging) positions[*dragging] = camera.to_world(io.MousePos);
         else if (hovered) camera.pan(io.MouseDelta);
     }
-    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) dragging = NO_VERTEX;
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) dragging.reset();
 }
 
 bool HassePanel::on_cycle(size_t from, size_t to) const {
@@ -274,7 +283,7 @@ void HassePanel::draw_canvas() {
         // Шаги журнала до текущего: Keep - ребро диаграммы, Drop - транзитивная пара
         bool finished = player.step == player.total;
         for (size_t index = 0; index < player.step; index++) {
-            const TraceStep<int>& step = trace.get(index);
+            const AlgorithmStep<int>& step = trace.get(index);
             ImVec2 from = camera.to_screen(positions[step.vertex]);
             ImVec2 to = camera.to_screen(positions[step.target]);
             bool current = !finished && index + 1 == player.step;
@@ -300,7 +309,7 @@ void HassePanel::draw_canvas() {
             }
             if (is_minimal) fill = MIN_FILL;
         }
-        const Label& label = relation.get_label(vertex);
+        const Label& label = names.get(vertex);
         float width = std::max(radius, ImGui::GetFont()->CalcTextSizeA(font, 1e9f, 0, label.c_str()).x * 0.5f + 6.0f * zoom);
         draw->AddRectFilled(center - ImVec2(width, radius * 0.8f), center + ImVec2(width, radius * 0.8f), fill, radius * 0.8f);
         draw->AddRect(center - ImVec2(width, radius * 0.8f), center + ImVec2(width, radius * 0.8f), VERTEX_BORDER,

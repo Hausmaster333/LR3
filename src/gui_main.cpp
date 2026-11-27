@@ -1,3 +1,4 @@
+#include "app/algorithms_hub.h"
 #include "gui/benchmark_panel.h"
 #include "gui/graph_panel.h"
 #include "gui/hasse_panel.h"
@@ -59,11 +60,12 @@ static void apply_style() {
 
 // Три вкладки; у графа - отдельная панель на каждый тип весов, переключаются списком
 struct App {
-    GraphPanel<int> int_graph;
-    GraphPanel<double> double_graph;
-    GraphPanel<std::chrono::minutes> time_graph;
-    HassePanel hasse;
-    BenchmarkPanel benchmarks;
+    const AlgorithmRegistry<std::string, int> algorithms = algorithms_hub<std::string, int>();
+    GraphPanel<int> int_graph{algorithms};
+    GraphPanel<double> double_graph{algorithms_hub<std::string, double>()};
+    GraphPanel<int> metro{algorithms, GraphPanel<int>::Mode::Metro};
+    HassePanel hasse{algorithms};
+    BenchmarkPanel benchmarks{algorithms_hub<int, int>()};
     int weight_type = 0;
 
     void draw() {
@@ -75,12 +77,15 @@ struct App {
 
         if (ImGui::BeginTabBar("##sections")) {
             if (ImGui::BeginTabItem("Граф")) {
-                const char* types[] = {"целые", "дробные", "время (ч:мм)"};
+                const char* types[] = {"целые", "дробные"};
                 ImGui::SetNextItemWidth(200 * ImGui::GetStyle().FontScaleDpi);
-                ImGui::Combo("тип весов", &weight_type, types, 3);
+                ImGui::Combo("тип весов", &weight_type, types, IM_ARRAYSIZE(types));
                 if (weight_type == 0) int_graph.draw();
-                else if (weight_type == 1) double_graph.draw();
-                else time_graph.draw();
+                else double_graph.draw();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Метро")) {
+                metro.draw();
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("Диаграмма Хассе")) {

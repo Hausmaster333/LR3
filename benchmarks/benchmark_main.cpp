@@ -1,5 +1,6 @@
 // Консольный прогон: все алгоритмы каждой задачи на одних и тех же графах, результаты в CSV.
 // Пример: ./benchmark --max 1e6 --degree 8 --out benchmarks/results.csv
+#include "app/algorithms_hub.h"
 #include "bench/graph_benchmark.h"
 #include <cstdio>
 #include <cstring>
@@ -7,7 +8,9 @@
 namespace {
     void print_usage() {
         std::printf("Usage: benchmark [--max N] [--hasse-max N] [--bellman-ford-max N] [--degree D]\n"
-                    "                 [--topology random|grid|scalefree] [--seed S] [--out FILE]\n");
+                    "                 [--topology NAME] [--seed S] [--out FILE]\nTopologies:");
+        for (const auto& option : path_topologies) std::printf(" %s", option.cli_name);
+        std::printf("\n");
     }
 
     long long parse_count(const char* text) {
@@ -17,9 +20,9 @@ namespace {
     }
 
     Topology parse_topology(const char* text) {
-        if (std::strcmp(text, "random") == 0) return Topology::Random;
-        if (std::strcmp(text, "grid") == 0) return Topology::Grid;
-        if (std::strcmp(text, "scalefree") == 0) return Topology::ScaleFree;
+        for (const auto& option : path_topologies) {
+            if (std::strcmp(text, option.cli_name) == 0) return option.topology;
+        }
         throw std::invalid_argument("Unknown topology");
     }
 }
@@ -42,7 +45,7 @@ int main(int argc, char** argv) {
             } else if (std::strcmp(option, "--hasse-max") == 0) {
                 params.hasse_max_vertices = parse_count(value);
             } else if (std::strcmp(option, "--bellman-ford-max") == 0) {
-                params.bellman_ford_max_vertices = parse_count(value);
+                params.slow_path_max_vertices = parse_count(value);
             } else if (std::strcmp(option, "--degree") == 0) {
                 params.average_degree = std::stod(value);
                 if (params.average_degree < 0 || params.average_degree > 100) throw std::invalid_argument("degree");
@@ -63,11 +66,12 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    const auto algorithms = algorithms_hub<int, int>();
     std::vector<BenchRow> rows;
     std::printf("%-6s %-22s %10s %10s %12s\n", "task", "algorithm", "vertices", "edges", "ms");
     for (int task = 0; task < BENCH_TASK_COUNT; task++) {
         for (long long size : bench_sizes(params.max_vertices)) {
-            for (const BenchRow& row : measure_task(static_cast<BenchTask>(task), size, params)) {
+            for (const BenchRow& row : measure_task(static_cast<BenchTask>(task), size, params, algorithms)) {
                 rows.push_back(row);
                 std::printf("%-6s %-22s %10lld %10lld %12.3f\n", bench_task_name(row.task), row.algorithm.c_str(),
                             row.vertices, row.edges, row.ms);

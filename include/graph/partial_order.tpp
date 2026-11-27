@@ -28,7 +28,7 @@ std::optional<OrderViolation> PartialOrder<T>::find_violation() const {
             }
         }
     }
-    // a ≤ b требует, чтобы всё, что выше b, было выше a: строка b ⊆ строки a
+
     for (size_t first = 0; first < count; first++) {
         const std::uint64_t* above_first = relation.row(first);
         for (size_t second = 0; second < count; second++) {
@@ -37,7 +37,11 @@ std::optional<OrderViolation> PartialOrder<T>::find_violation() const {
             for (size_t word = 0; word < relation.get_words(); word++) {
                 std::uint64_t missing = above_second[word] & ~above_first[word];
                 if (missing != 0) {
-                    size_t third = word * 64 + static_cast<size_t>(__builtin_ctzll(missing));
+                    size_t third = word * 64;
+                    while ((missing & 1) == 0) {
+                        missing >>= 1;
+                        ++third;
+                    }
                     return OrderViolation{OrderViolation::NotTransitive, first, second, third};
                 }
             }
@@ -47,10 +51,10 @@ std::optional<OrderViolation> PartialOrder<T>::find_violation() const {
 }
 
 template <class T>
-template <class V>
-DirectedGraph<V, int> PartialOrder<T>::to_graph(V (*label)(const T&)) const {
-    DirectedGraph<V, int> graph;
-    for (size_t index = 0; index < get_count(); index++) graph.add_vertex(label(elements.get(index)));
+DirectedGraph<int> PartialOrder<T>::to_graph() const {
+    DirectedGraph<int> graph;
+    for (size_t index = 0; index < get_count(); index++) 
+        graph.add_vertex();
     for (size_t first = 0; first < get_count(); first++) {
         for (size_t second = 0; second < get_count(); second++) {
             if (first != second && compare(first, second)) graph.add_edge(first, second, 1);

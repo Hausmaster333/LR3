@@ -7,8 +7,6 @@
 #include <stdexcept>
 #include <utility>
 
-// Общее состояние контейнера и его перечислителей: перечислитель видит, что контейнер
-// изменился или удалён, и бросает исключение вместо чтения освобождённой памяти
 struct IteratorState {
     bool alive = true;
     size_t version = 0;
@@ -17,9 +15,9 @@ struct IteratorState {
 template <class T>
 class IEnumerator {
     public:
-        virtual bool move_next() = 0; // Перейти к следующему элементу
-        virtual const T& get_current() const = 0; // Текущий элемент
-        virtual void reset() = 0; // Вернуться в начало
+        virtual bool move_next() = 0;
+        virtual const T& get_current() const = 0;
+        virtual void reset() = 0;
         virtual ~IEnumerator() = default;
 };
 
@@ -30,7 +28,6 @@ class IEnumerable {
         virtual ~IEnumerable() = default;
 };
 
-// Обёртка, которая помнит, есть ли текущий элемент
 template <class T>
 class EnumeratorWrapper {
     private:

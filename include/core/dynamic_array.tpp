@@ -27,8 +27,6 @@ DynamicArray<T>::DynamicArray(const DynamicArray<T>& other) : DynamicArray(other
     for (size_t index = 0; index < size; index++) data[index] = other.data[index];
 }
 
-// Буфер переезжает целиком, источник становится пустым массивом со своим состоянием,
-// поэтому им можно пользоваться дальше. Новое состояние выделяется в куче, отсюда не noexcept.
 template <class T>
 DynamicArray<T>::DynamicArray(DynamicArray<T>&& other)
     : size(0), iterator_state(ShrdPtr<IteratorState>::make()) {
@@ -49,7 +47,7 @@ DynamicArray<T>& DynamicArray<T>::operator=(DynamicArray<T>&& other) noexcept {
     if (this == &other) return *this;
 
     swap(other);
-    other.data.reset(); // Прежний буфер освобождается здесь
+    other.data.reset();
     other.size = 0;
     return *this;
 }
@@ -89,8 +87,6 @@ void DynamicArray<T>::resize(size_t new_size) {
         throw std::length_error("Size is too large");
     }
 
-    // Новый буфер заполняется отдельно: если копирование бросит, массив не изменится.
-    // Элементы, которые перемещаются без исключений, переносятся, а не копируются.
     auto resized = UnqPtr<T[]>::make_array(new_size);
     size_t keep_count = (new_size < size) ? new_size : size;
     for (size_t index = 0; index < keep_count; index++) {

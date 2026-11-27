@@ -1,8 +1,11 @@
+#include "app/step_history.h"
 #ifndef GRAPH_PANEL_H
 #define GRAPH_PANEL_H
 
 #include "metro/metro.h"
 #include "app/registry.h"
+#include "app/graph_topologies.h"
+#include <iterator>
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
 #include "gui/canvas.h"
@@ -13,13 +16,12 @@
 #include <string>
 #include <vector>
 
-// Вкладка графа для одного типа весов W: ввод (генератор, текст, мышь), холст,
-// запуск алгоритма с замером времени и пошаговый показ по журналу шагов
 template <class W>
 class GraphPanel {
     private:
         using Label = std::string;
         using Registry = AlgorithmRegistry<Label, W>;
+        const Registry algorithms;
         using Traits = WeightTraits<W>;
         enum Task { PATHS, TOPO, METRO_AREA };
 
@@ -27,24 +29,23 @@ class GraphPanel {
         static constexpr size_t TEXT_LIMIT = 5000; // Больше рёбер в текст сами не выгружаем
         static constexpr float RADIUS = 16.0f;
 
-        // Состояние после step шагов журнала
         struct StepView {
-            std::vector<int> mark; // 0 - не тронута, 1 - в работе (в очереди, в стеке), 2 - готова
-            std::vector<std::string> note; // Подпись под вершиной
-            size_t current = NO_VERTEX;
-            size_t arc_from = NO_VERTEX;
-            size_t arc_to = NO_VERTEX;
+            std::vector<int> mark;
+            std::vector<std::string> note;
+            std::optional<size_t> current;
+            std::optional<std::pair<size_t, size_t>> arc;
             bool checked_arc = false;
             bool improved = false;
             std::string comparison;
-            std::vector<std::pair<std::string, std::string>> queue; // Массив кучи: вершина, приоритет
+            std::vector<std::pair<std::string, std::string>> queue;
         };
 
-        UnqPtr<Graph<Label, W>> graph;
+        UnqPtr<Graph<W>> graph;
+        VertexLabels<Label> names;
         std::vector<ImVec2> positions;
         Camera camera;
         bool fit_pending = true;
-        int layout_iterations = 0; // Сколько шагов силовой раскладки осталось
+        int layout_iterations = 0;
         float temperature = 0;
 
         GeneratorParams generator;
@@ -53,70 +54,57 @@ class GraphPanel {
         bool directed = true;
         std::string text;
         std::string file_path = "graph.txt";
-        std::string new_edge_weight = "1";
         std::string message;
         bool message_is_error = false;
 
+        bool metro_mode;
+        int minute_limit = 15;
         int task = PATHS;
         int path_algorithm = 0;
         int topo_algorithm = 0;
-        size_t source = NO_VERTEX;
-        size_t destination = NO_VERTEX; // Конец отображаемого пути
-        size_t dragging = NO_VERTEX;
-        size_t edge_start = NO_VERTEX; // Начало ребра, которое тянут правой кнопкой
+        std::optional<size_t> source;
+        std::optional<size_t> destination;
+        std::optional<size_t> dragging;
 
         std::optional<PathResult<W>> path_result;
         std::optional<TopoResult> topo_result;
-        std::optional<HasseDiagram<size_t>> area;
+        std::optional<MetroArea> area;
         double elapsed_ms = 0;
         size_t queue_arity = 0;
-        Trace<W> path_trace;
-        Trace<Label> topo_trace;
+        StepHistory<W> path_trace;
+        StepHistory<Label> topo_trace;
         StepPlayer player;
         StepView view;
 
         void say(const std::string& text, bool error);
         void clear_results();
-        UnqPtr<Graph<Label, W>> empty_graph(bool is_directed) const;
-        const DirectedGraph<Label, W>& as_directed() const; // Неориентированный - std::invalid_argument
+        UnqPtr<Graph<W>> empty_graph(bool is_directed) const;
+        const DirectedGraph<W>& as_directed() const;
 
         bool drawable() const { return graph->get_vertex_count() <= DRAW_LIMIT; }
 
-        // Новый граф на месте старого: позиции по кругу, затем силовая раскладка
-        void replace_graph(UnqPtr<Graph<Label, W>> next, bool grid);
+        void replace_graph(UnqPtr<Graph<W>> next, VertexLabels<Label> next_names, bool grid);
         void start_layout();
 
-        // Фрюхтерман-Рейнгольд: вершины отталкиваются, рёбра стягивают; O(V²) за шаг
         void layout_step();
         void generate_graph();
         void metro_example();
 
-        // Разбор текста в новый граф: при ошибке старый остаётся как был
         void apply_text();
-        Label free_label() const;
-        void after_edit();
-
-        // ---------- Запуск ----------
 
         void run();
 
-        // Повтор журнала до шага player.step: очередь - такая же куча, поэтому её массив совпадает
         void rebuild_view();
 
-        // ---------- Левая колонка ----------
-
         void draw_input();
-        bool choose_station(const char* label, size_t& station);
+        bool choose_station(const char* label, std::optional<size_t>& station);
         void draw_algorithm();
         void draw_queue();
         void draw_results();
 
-        // ---------- Холст ----------
-
-        size_t vertex_at(ImVec2 screen) const;
+        std::optional<size_t> vertex_at(ImVec2 screen) const;
         void handle_mouse(bool hovered);
 
-        // Дуги, входящие в ответ: путь до выбранной вершины, отрицательный цикл или цикл топосортировки
         std::vector<std::pair<size_t, size_t>> highlighted_arcs() const;
 
         struct WeightLabel {
@@ -126,12 +114,11 @@ class GraphPanel {
             std::string text;
         };
 
-        // Вес - у середины ребра; если там уже стоит другая подпись (рёбра пересекаются или
-        // идут почти параллельно), пробуем точки ближе к концам. Под текстом - фон холста.
         static void draw_weights(ImDrawList* draw, const std::vector<WeightLabel>& labels, float font, float zoom);
         void draw_canvas();
     public:
-        GraphPanel();
+        enum class Mode { Graph, Metro };
+        explicit GraphPanel(Registry algorithms, Mode mode = Mode::Graph);
         void draw();
 };
 

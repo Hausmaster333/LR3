@@ -31,8 +31,8 @@ UnqPtr<Sequence<T>> Sequence<T>::concat(const Sequence<T>& other) const {
 }
 
 template <class T>
-UnqPtr<Sequence<T>> Sequence<T>::map(T (*func)(const T& elem)) const {
-    if (func == nullptr) throw std::invalid_argument("Cannot map with nullptr function");
+UnqPtr<Sequence<T>> Sequence<T>::map(const std::function<T(const T&)>& func) const {
+    if (!func) throw std::invalid_argument("Cannot map with nullptr function");
 
     auto result = CreateEmpty();
     EnumeratorWrapper<T> iter(get_enumerator());
@@ -41,8 +41,8 @@ UnqPtr<Sequence<T>> Sequence<T>::map(T (*func)(const T& elem)) const {
 }
 
 template <class T>
-UnqPtr<Sequence<T>> Sequence<T>::where(bool (*predicate)(const T& elem)) const {
-    if (predicate == nullptr) throw std::invalid_argument("Cannot where with nullptr predicate");
+UnqPtr<Sequence<T>> Sequence<T>::where(const std::function<bool(const T&)>& predicate) const {
+    if (!predicate) throw std::invalid_argument("Cannot where with nullptr predicate");
 
     auto result = CreateEmpty();
     EnumeratorWrapper<T> iter(get_enumerator());
@@ -54,9 +54,9 @@ UnqPtr<Sequence<T>> Sequence<T>::where(bool (*predicate)(const T& elem)) const {
 }
 
 template <class T>
-T Sequence<T>::reduce(T (*func)(const T& accumulator, const T& current),
+T Sequence<T>::reduce(const std::function<T(const T&, const T&)>& func,
                       const T& initial_elem) const {
-    if (func == nullptr) throw std::invalid_argument("Cannot reduce with nullptr function");
+    if (!func) throw std::invalid_argument("Cannot reduce with nullptr function");
 
     T result = initial_elem;
     EnumeratorWrapper<T> iter(get_enumerator());
@@ -144,7 +144,7 @@ void ArraySequence<T>::grow_if_full() {
 
 template <class T>
 void ArraySequence<T>::sys_append(const T& item) {
-    T saved = item; // item может ссылаться на элемент array, который удалит resize
+    T saved = item;
     grow_if_full();
     array.set(count, saved);
     count++;
@@ -245,7 +245,6 @@ void MutableArraySequence<T>::set(size_t index, const T& item) {
     this->array.set(index, item);
 }
 
-// Ячейка затирается пустым значением, чтобы сразу освободить то, чем владел элемент
 template <class T>
 void MutableArraySequence<T>::remove_last() {
     if (this->count == 0) throw std::out_of_range("Sequence is empty");

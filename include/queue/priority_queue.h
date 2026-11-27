@@ -5,14 +5,6 @@
 #include <cstddef>
 #include <stdexcept>
 
-// Очередь с приоритетами на d-арной куче: первым выходит элемент с наименьшим приоритетом.
-// Наследник Sequence<T> по условию М-3.4: элементы перечисляются в порядке массива кучи.
-//
-// Get/GetFirst/GetLast из условия скрыты (private) и используются только в Peek*.
-// Но private в наследнике не защищает виртуальный метод от вызова через Sequence<T>&,
-// поэтому всё, что могло бы сломать кучу, ведёт в Enqueue: добавление из базового Sequence
-// (sys_append) кладёт элемент с приоритетом K(). Вставки по индексу и удаления в базовом
-// Sequence нет, так что скрывать их не нужно.
 template <class T, class K>
 class PriorityQueue : public Sequence<T> {
     private:
@@ -21,7 +13,6 @@ class PriorityQueue : public Sequence<T> {
             K priority;
         };
 
-        // Перечисляет элементы, пропуская приоритеты
         class ItemEnumerator : public IEnumerator<T> {
             private:
                 UnqPtr<IEnumerator<Entry>> entries;
@@ -47,7 +38,6 @@ class PriorityQueue : public Sequence<T> {
     protected:
         void sys_append(const T& item) override { enqueue(item, K()); }
 
-        // map/where дают обычную последовательность: приоритеты к новым элементам не перенести
         UnqPtr<Sequence<T>> CreateEmpty() const override {
             return UnqPtr<MutableArraySequence<T>>::make();
         }
@@ -55,9 +45,9 @@ class PriorityQueue : public Sequence<T> {
         explicit PriorityQueue(size_t arity = 2);
 
         void enqueue(const T& item, const K& priority);
-        T dequeue(); // Элемент с наименьшим приоритетом; пустая очередь - std::out_of_range
+        T dequeue();
 
-        const T& peek(size_t index) const { return get(index); } // index-й в массиве кучи
+        const T& peek(size_t index) const { return get(index); }
         const T& peek_first() const { return get_first(); }
         const T& peek_last() const { return get_last(); }
         const K& peek_priority(size_t index) const { return heap.get(index).priority; }
