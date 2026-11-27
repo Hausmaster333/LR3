@@ -18,7 +18,7 @@
 class HassePanel {
     private:
         using Label = std::string;
-        using Registry = AlgorithmRegistry<Label, int>;
+        using Registry = AlgorithmRegistry<int>;
         const Registry algorithms;
         enum Source { DIVISORS, SUBSETS, PAIRS, RANDOM_DAG };
 
@@ -43,7 +43,6 @@ class HassePanel {
         std::optional<HasseDiagram> diagram;
         StepHistory<int> trace;
         double elapsed_ms = 0;
-        std::string topo_order;
         std::string message;
         bool message_is_error = false;
 

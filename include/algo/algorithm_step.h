@@ -9,10 +9,9 @@ enum class StepKind {
     Push, // vertex попал в очередь с приоритетом priority
     Pop, // vertex вынут из очереди
     Visit, // vertex стал текущим (вход в обход, фиксация расстояния)
-    Relax, // дуга vertex -> target улучшила метку target до priority / уменьшила входящую степень
+    Relax, // дуга vertex -> target улучшила метку target до priority
     Skip, // дуга проверена, расстояние до target осталось прежним
     Done, // Обработка vertex завершена
-    AppendToOrder, // vertex добавлен в конец топологического порядка
     Keep, // дуга vertex -> target вошла в диаграмму Хассе
     Drop, // дуга vertex -> target транзитивная и выброшена
 };

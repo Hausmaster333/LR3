@@ -60,12 +60,12 @@ static void apply_style() {
 
 // Три вкладки; у графа - отдельная панель на каждый тип весов, переключаются списком
 struct App {
-    const AlgorithmRegistry<std::string, int> algorithms = algorithms_hub<std::string, int>();
+    const AlgorithmRegistry<int> algorithms = algorithms_hub<int>();
     GraphPanel<int> int_graph{algorithms};
-    GraphPanel<double> double_graph{algorithms_hub<std::string, double>()};
+    GraphPanel<double> double_graph{algorithms_hub<double>()};
     GraphPanel<int> metro{algorithms, GraphPanel<int>::Mode::Metro};
     HassePanel hasse{algorithms};
-    BenchmarkPanel benchmarks{algorithms_hub<int, int>()};
+    BenchmarkPanel benchmarks{algorithms_hub<int>()};
     int weight_type = 0;
 
     void draw() {

@@ -57,7 +57,7 @@ namespace {
     // Каждый алгоритм из реестра даёт те же расстояния, что Беллман-Форд
     void expect_same_distances(const Graph<int>& graph, const std::string& context) {
         PathResult<int> expected = bellman_ford(graph, 0);
-        for (const auto& algorithm : algorithms_hub<int, int>().paths) {
+        for (const auto& algorithm : algorithms_hub<int>().paths) {
             PathResult<int> result = algorithm.run(graph, 0, nullptr);
             for (size_t vertex = 0; vertex < graph.get_vertex_count(); vertex++) {
                 ASSERT_EQ(result.distance.get(vertex), expected.distance.get(vertex))
@@ -69,7 +69,7 @@ namespace {
 
 TEST(ShortestPaths, AllAlgorithmsOnSmallGraph) {
     DirectedGraph<int> graph = small_graph();
-    for (const auto& algorithm : algorithms_hub<int, int>().paths) {
+    for (const auto& algorithm : algorithms_hub<int>().paths) {
         SCOPED_TRACE(algorithm.name);
         PathResult<int> result = algorithm.run(graph, 0, nullptr);
         EXPECT_EQ(result.distance.get(3), 3);
@@ -82,7 +82,7 @@ TEST(ShortestPaths, AllAlgorithmsOnSmallGraph) {
 
 TEST(ShortestPaths, UnreachableVertexHasNoPath) {
     DirectedGraph<int> graph = small_graph();
-    for (const auto& algorithm : algorithms_hub<int, int>().paths) {
+    for (const auto& algorithm : algorithms_hub<int>().paths) {
         SCOPED_TRACE(algorithm.name);
         PathResult<int> result = algorithm.run(graph, 0, nullptr);
         EXPECT_FALSE(result.is_reachable(4));
@@ -103,7 +103,7 @@ TEST(ShortestPaths, PathFromNonzeroSourceThroughZero) {
     for (int i = 0; i < 4; ++i) graph.add_vertex();
     graph.add_edge(2, 0, 1);
     graph.add_edge(0, 1, 1);
-    for (const auto& algorithm : algorithms_hub<int, int>().paths) {
+    for (const auto& algorithm : algorithms_hub<int>().paths) {
         SCOPED_TRACE(algorithm.name);
         auto result = algorithm.run(graph, 2, nullptr);
         EXPECT_EQ(to_vector(result.path_to(1)), (std::vector<size_t>{2, 0, 1}));
@@ -277,7 +277,7 @@ TEST(Metro, FifteenMinutesIncludesBoundaryAndReducesExpressLink) {
     graph.add_edge(0, 2, 15);
     graph.add_edge(1, 3, 5);
     graph.add_edge(2, 4, 1);
-    for (const auto& algorithm : algorithms_hub<int, int>().paths) {
+    for (const auto& algorithm : algorithms_hub<int>().paths) {
         auto paths = algorithm.run(graph, 0, nullptr);
         auto area = metro_order(graph, paths, 15);
         EXPECT_EQ(area.diagram.covers.get_vertex_count(), 4u);

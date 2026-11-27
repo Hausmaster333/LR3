@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-enum BenchTask { BENCH_PATHS, BENCH_TOPO, BENCH_HASSE, BENCH_TASK_COUNT };
+enum BenchTask { BENCH_PATHS, BENCH_HASSE, BENCH_TASK_COUNT };
 
 const char* bench_task_name(BenchTask task);
 
@@ -36,13 +36,13 @@ struct BenchParams {
     double average_degree = 8;
     Topology paths_topology = topologies::random;
     unsigned seed = 42;
-    bool enabled[BENCH_TASK_COUNT] = {true, true, true};
+    bool enabled[BENCH_TASK_COUNT] = {true, true};
 };
 
 std::vector<long long> bench_sizes(long long limit);
 
 std::vector<BenchRow> measure_task(BenchTask task, long long vertices, const BenchParams& params,
-                                   const AlgorithmRegistry<int, int>& algorithms,
+                                   const AlgorithmRegistry<int>& algorithms,
                                    const std::atomic<bool>* cancel = nullptr);
 
 constexpr const char* BENCH_CSV_HEADER = "task,algorithm,vertices,edges,ms";

@@ -9,7 +9,6 @@
 #include "graph/graph.h"
 
 template <class W> struct PathResult;
-struct TopoResult;
 struct HasseDiagram;
 
 template <class Entry>
@@ -33,7 +32,7 @@ class AlgorithmList {
         const Entry* end() const { return size() ? &entries.get_last() + 1 : nullptr; }
 };
 
-template <class V, class W>
+template <class W>
 struct AlgorithmRegistry {
     struct PathAlgorithm {
         std::string name;
@@ -42,20 +41,12 @@ struct AlgorithmRegistry {
         bool limit_benchmark_size = false;
     };
 
-    struct TopoAlgorithm {
-        std::string name;
-        std::function<TopoResult(const DirectedGraph<W>& graph, const std::function<V(size_t)>& priority, const StepHandler<V>& on_step)> run;
-        size_t queue_arity = 0;
-        bool show_in_degrees = false;
-    };
-
     struct HasseAlgorithm {
         std::string name;
         std::function<HasseDiagram(const DirectedGraph<W>& relation, const StepHandler<int>& on_step)> run;
     };
 
     AlgorithmList<PathAlgorithm> paths;
-    AlgorithmList<TopoAlgorithm> topo_sorts;
     AlgorithmList<HasseAlgorithm> hasse;
 };
 

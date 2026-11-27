@@ -14,10 +14,8 @@ void GraphPanel<W>::say(const std::string& text, bool error) {
 template <class W>
 void GraphPanel<W>::clear_results() {
     path_result.reset();
-    topo_result.reset();
     area.reset();
     path_trace = StepHistory<W>();
-    topo_trace = StepHistory<Label>();
     player.reset(0);
     view = StepView();
 }
@@ -26,12 +24,6 @@ template <class W>
 UnqPtr<Graph<W>> GraphPanel<W>::empty_graph(bool is_directed) const {
     if (is_directed) return UnqPtr<DirectedGraph<W>>::make();
     return UnqPtr<UndirectedGraph<W>>::make();
-}
-
-template <class W>
-const DirectedGraph<W>& GraphPanel<W>::as_directed() const {
-    if (!graph->is_directed()) throw std::invalid_argument("Топосортировка - только для ориентированного графа");
-    return static_cast<const DirectedGraph<W>&>(*graph);
 }
 
 template <class W>
@@ -167,37 +159,24 @@ void GraphPanel<W>::run() {
     try {
         using Clock = std::chrono::steady_clock;
         bool record = drawable();
-        if (task != TOPO) {
-            if (!source) throw std::invalid_argument("Выберите стартовую вершину щелчком");
-            const auto& algorithm = algorithms.paths[path_algorithm];
-            auto start = Clock::now();
-            path_result = algorithm.run(*graph, *source, nullptr);
-            if (task == METRO_AREA) {
-                area = metro_order(*graph, *path_result, W(minute_limit));
-                elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-                queue_arity = 0;
-                say("", false);
-                return;
-            }
+        if (!source) throw std::invalid_argument("Выберите стартовую вершину щелчком");
+        const auto& algorithm = algorithms.paths[path_algorithm];
+        auto start = Clock::now();
+        path_result = algorithm.run(*graph, *source, nullptr);
+        if (task == METRO_AREA) {
+            area = metro_order(*graph, *path_result, W(minute_limit));
             elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-            queue_arity = algorithm.queue_arity;
-            if (record) algorithm.run(*graph, *source, append_steps_to(path_trace)); // Второй прогон - только ради журнала
-            player.reset(path_trace.get_count());
-            player.step = 0;
-            say(path_result->has_negative_cycle() ? "Найден отрицательный цикл: расстояния не определены"
-                                                  : "Щёлкните вершину, чтобы увидеть путь до неё", false);
-        } else {
-            const DirectedGraph<W>& directed_graph = as_directed();
-            const auto& algorithm = algorithms.topo_sorts[topo_algorithm];
-            auto start = Clock::now();
-            auto priority = [this](size_t v) { return names.get(v); };
-            topo_result = algorithm.run(directed_graph, priority, nullptr);
-            elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-            queue_arity = algorithm.queue_arity;
-            if (record) algorithm.run(directed_graph, priority, append_steps_to(topo_trace));
-            player.reset(topo_trace.get_count());
-            say(topo_result->has_cycle() ? "Есть цикл - топологического порядка нет" : "", topo_result->has_cycle());
+            queue_arity = 0;
+            say("", false);
+            return;
         }
+        elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        queue_arity = algorithm.queue_arity;
+        if (record) algorithm.run(*graph, *source, append_steps_to(path_trace)); // Второй прогон - только ради журнала
+        player.reset(path_trace.get_count());
+        player.step = 0;
+        say(path_result->has_negative_cycle() ? "Найден отрицательный цикл: расстояния не определены"
+                                              : "Щёлкните вершину, чтобы увидеть путь до неё", false);
         rebuild_view();
     } catch (const std::exception& error) {
         clear_results();
@@ -254,59 +233,6 @@ void GraphPanel<W>::rebuild_view() {
         if (queue) {
             for (size_t index = 0; index < queue->get_count(); index++) {
                 view.queue.push_back({names.get(queue->peek(index)), Traits::to_string(queue->peek_priority(index))});
-            }
-        }
-    } else if (topo_result) {
-        std::vector<size_t> in_degree(count, 0);
-        for (size_t vertex = 0; vertex < count; vertex++) {
-            for (const auto& arc : graph->edges_from(vertex)) in_degree[arc.to]++;
-        }
-        if (algorithms.topo_sorts[topo_algorithm].show_in_degrees) {
-            for (size_t vertex = 0; vertex < count; vertex++) view.note[vertex] = "вх " + std::to_string(in_degree[vertex]);
-        }
-        std::optional<PriorityQueue<size_t, Label>> queue;
-        if (queue_arity > 0) queue.emplace(queue_arity);
-        size_t finished = 0;
-        for (size_t index = 0; index < player.step; index++) {
-            const AlgorithmStep<Label>& step = topo_trace.get(index);
-            view.arc.reset();
-            switch (step.kind) {
-                case StepKind::Push:
-                    if (queue) queue->enqueue(step.vertex, step.priority);
-                    view.mark[step.vertex] = 1;
-                    break;
-                case StepKind::Pop:
-                    if (queue) queue->dequeue();
-                    view.current = step.vertex;
-                    break;
-                case StepKind::Visit:
-                    view.mark[step.vertex] = 1;
-                    view.current = step.vertex;
-                    break;
-                case StepKind::AppendToOrder:
-                case StepKind::Done:
-                    view.mark[step.vertex] = 2;
-                    view.current = step.vertex;
-                    view.note[step.vertex] = (step.kind == StepKind::AppendToOrder ? "#" : "выход ") + std::to_string(++finished);
-                    break;
-                case StepKind::Relax:
-                    in_degree[step.target]--;
-                    view.note[step.target] = "вх " + std::to_string(in_degree[step.target]);
-                    view.arc = std::make_pair(step.vertex, step.target);
-                    break;
-                default:
-                    break;
-            }
-        }
-        if (queue) {
-            for (size_t index = 0; index < queue->get_count(); index++) {
-                view.queue.push_back({names.get(queue->peek(index)), queue->peek_priority(index)});
-            }
-        }
-        // В конце - итоговые номера в топологическом порядке
-        if (player.step == player.total && !topo_result->has_cycle()) {
-            for (size_t index = 0; index < topo_result->order.get_count(); index++) {
-                view.note[topo_result->order.get(index)] = "#" + std::to_string(index + 1);
             }
         }
     }
@@ -414,46 +340,28 @@ void GraphPanel<W>::draw_algorithm() {
             minute_limit = std::max(0, minute_limit);
             clear_results();
         }
-    } else {
-        ImGui::BeginDisabled(!graph->is_directed());
-        ImGui::RadioButton("Топосортировка", &task, TOPO);
-        ImGui::EndDisabled();
     }
-    if (!graph->is_directed() && task == TOPO) task = PATHS;
     if (task != previous_task) clear_results();
-    if ((task == TOPO ? algorithms.topo_sorts.size() : algorithms.paths.size()) == 0) {
+    if (algorithms.paths.size() == 0) {
         ImGui::TextDisabled("Нет алгоритмов для выбранной задачи");
         return;
     }
 
-    if (task != TOPO) {
-        const char* preview = algorithms.paths[path_algorithm].name.c_str();
-        if (ImGui::BeginCombo("Метод поиска", preview)) {
-            for (size_t index = 0; index < algorithms.paths.size(); index++) {
-                if (ImGui::Selectable(algorithms.paths[index].name.c_str(), static_cast<int>(index) == path_algorithm)) {
-                    clear_results();
-                    path_algorithm = static_cast<int>(index);
-                }
+    const char* preview = algorithms.paths[path_algorithm].name.c_str();
+    if (ImGui::BeginCombo("Метод поиска", preview)) {
+        for (size_t index = 0; index < algorithms.paths.size(); index++) {
+            if (ImGui::Selectable(algorithms.paths[index].name.c_str(), static_cast<int>(index) == path_algorithm)) {
+                clear_results();
+                path_algorithm = static_cast<int>(index);
             }
-            ImGui::EndCombo();
         }
-        if (choose_station("Откуда", source)) clear_results();
-        if (task == PATHS) choose_station("Куда", destination);
-    } else {
-        const char* preview = algorithms.topo_sorts[topo_algorithm].name.c_str();
-        if (ImGui::BeginCombo("##topo_algorithm", preview)) {
-            for (size_t index = 0; index < algorithms.topo_sorts.size(); index++) {
-                if (ImGui::Selectable(algorithms.topo_sorts[index].name.c_str(), static_cast<int>(index) == topo_algorithm)) {
-                    clear_results();
-                    topo_algorithm = static_cast<int>(index);
-                }
-            }
-            ImGui::EndCombo();
-        }
+        ImGui::EndCombo();
     }
+    if (choose_station("Откуда", source)) clear_results();
+    if (task == PATHS) choose_station("Куда", destination);
 
     if (ImGui::Button("Запустить")) run();
-    if (path_result || topo_result) {
+    if (path_result) {
         ImGui::SameLine();
         ImGui::Text("%.3f мс", elapsed_ms);
         if (player.total > 0 && player.draw()) rebuild_view();
@@ -488,8 +396,7 @@ void GraphPanel<W>::draw_queue() {
 
 template <class W>
 void GraphPanel<W>::draw_results() {
-    if (!path_result && !topo_result) return;
-    if (path_result && player.step < player.total) return;
+    if (!path_result || player.step < player.total) return;
     if (!ImGui::CollapsingHeader("Результат", ImGuiTreeNodeFlags_DefaultOpen)) return;
     ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
 
@@ -503,75 +410,48 @@ void GraphPanel<W>::draw_results() {
         }
         return;
     }
-    if (path_result) {
-        if (path_result->has_negative_cycle()) {
-            std::string cycle;
-            for (size_t index = 0; index < path_result->negative_cycle.get_count(); index++) {
-                cycle += names.get(path_result->negative_cycle.get(index)) + " → ";
-            }
-            cycle += names.get(path_result->negative_cycle.get(0));
-            show_message("Отрицательный цикл: " + cycle, true);
-            return;
+    if (path_result->has_negative_cycle()) {
+        std::string cycle;
+        for (size_t index = 0; index < path_result->negative_cycle.get_count(); index++) {
+            cycle += names.get(path_result->negative_cycle.get(index)) + " → ";
         }
-        if (destination && path_result->is_reachable(*destination)) {
-            MutableArraySequence<size_t> path = path_result->path_to(*destination);
-            std::string line;
-            for (size_t index = 0; index < path.get_count(); index++) {
-                line += (index ? " → " : "") + names.get(path.get(index));
-            }
-            ImGui::TextWrapped("Путь: %s, длина %s", line.c_str(),
-                               Traits::to_string(path_result->distance.get(*destination)).c_str());
-        }
-        if (destination && !path_result->is_reachable(*destination))
-            ImGui::TextWrapped("До станции %s пути нет", names.get(*destination).c_str());
-        if (!ImGui::BeginTable("##distances", 3, flags, ImVec2(0, 220.0f * ImGui::GetStyle().FontScaleDpi))) return;
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("вершина");
-        ImGui::TableSetupColumn("расстояние");
-        ImGui::TableSetupColumn("откуда");
-        ImGui::TableHeadersRow();
-        ImGuiListClipper clipper;
-        clipper.Begin(static_cast<int>(graph->get_vertex_count()));
-        while (clipper.Step()) {
-            for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
-                size_t vertex = static_cast<size_t>(row);
-                bool has_parent = vertex != path_result->source && path_result->is_reachable(vertex);
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(names.get(vertex).c_str());
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(Traits::to_string(path_result->distance.get(vertex)).c_str());
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(has_parent ? names.get(path_result->parent.get(vertex)).c_str() : "-");
-            }
-        }
-        ImGui::EndTable();
-    } else {
-        const MutableArraySequence<size_t>& vertices = topo_result->has_cycle() ? topo_result->cycle : topo_result->order;
-        if (topo_result->has_cycle()) {
-            std::string cycle;
-            for (size_t index = 0; index < vertices.get_count(); index++) cycle += names.get(vertices.get(index)) + " → ";
-            show_message("Цикл: " + cycle + names.get(vertices.get(0)), true);
-            return;
-        }
-        if (!ImGui::BeginTable("##order", 2, flags, ImVec2(0, 220.0f * ImGui::GetStyle().FontScaleDpi))) return;
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("№");
-        ImGui::TableSetupColumn("вершина");
-        ImGui::TableHeadersRow();
-        ImGuiListClipper clipper;
-        clipper.Begin(static_cast<int>(vertices.get_count()));
-        while (clipper.Step()) {
-            for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::Text("%d", row + 1);
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(names.get(vertices.get(static_cast<size_t>(row))).c_str());
-            }
-        }
-        ImGui::EndTable();
+        cycle += names.get(path_result->negative_cycle.get(0));
+        show_message("Отрицательный цикл: " + cycle, true);
+        return;
     }
+    if (destination && path_result->is_reachable(*destination)) {
+        MutableArraySequence<size_t> path = path_result->path_to(*destination);
+        std::string line;
+        for (size_t index = 0; index < path.get_count(); index++) {
+            line += (index ? " → " : "") + names.get(path.get(index));
+        }
+        ImGui::TextWrapped("Путь: %s, длина %s", line.c_str(),
+                           Traits::to_string(path_result->distance.get(*destination)).c_str());
+    }
+    if (destination && !path_result->is_reachable(*destination))
+        ImGui::TextWrapped("До станции %s пути нет", names.get(*destination).c_str());
+    if (!ImGui::BeginTable("##distances", 3, flags, ImVec2(0, 220.0f * ImGui::GetStyle().FontScaleDpi))) return;
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("вершина");
+    ImGui::TableSetupColumn("расстояние");
+    ImGui::TableSetupColumn("откуда");
+    ImGui::TableHeadersRow();
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(graph->get_vertex_count()));
+    while (clipper.Step()) {
+        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
+            size_t vertex = static_cast<size_t>(row);
+            bool has_parent = vertex != path_result->source && path_result->is_reachable(vertex);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(names.get(vertex).c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(Traits::to_string(path_result->distance.get(vertex)).c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(has_parent ? names.get(path_result->parent.get(vertex)).c_str() : "-");
+        }
+    }
+    ImGui::EndTable();
 }
 
 template <class W>
@@ -626,9 +506,6 @@ std::vector<std::pair<size_t, size_t>> GraphPanel<W>::highlighted_arcs() const {
     } else if (path_result && destination) {
         path = path_result->path_to(*destination);
         chain = &path;
-    } else if (topo_result && topo_result->has_cycle()) {
-        chain = &topo_result->cycle;
-        closed = true;
     }
     if (chain == nullptr || chain->get_count() == 0) return arcs;
     size_t count = chain->get_count();
@@ -714,7 +591,7 @@ void GraphPanel<W>::draw_canvas() {
         }
         return false;
     };
-    bool cycle_shown = (path_result && path_result->has_negative_cycle()) || (topo_result && topo_result->has_cycle());
+    bool cycle_shown = path_result && path_result->has_negative_cycle();
     std::vector<WeightLabel> weights; // Рисуются после всех рёбер, чтобы линии их не перечёркивали
 
     for (size_t vertex = 0; !area && vertex < graph->get_vertex_count(); vertex++) {

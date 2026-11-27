@@ -1,5 +1,5 @@
 #include "app/graph_topologies.h"
-#include "algo/topological_sort.h"
+#include "algo/directed_cycle.h"
 #include "gen/graph_generator.h"
 #include "graph/graph_text.h"
 #include <gtest/gtest.h>
@@ -68,7 +68,7 @@ TEST(Generator, DirectedAcyclicShapesHaveNoCycles) {
     for (Topology topology : {topologies::dag, topologies::grid, topologies::tree, topologies::scale_free}) {
         DirectedGraph<int> graph;
         generate(graph, params_for(topology, 500, 6));
-        EXPECT_FALSE(topological_sort_dfs(graph).has_cycle()) << topology.name;
+        EXPECT_EQ(find_directed_cycle(graph).get_count(), 0u) << topology.name;
     }
 }
 

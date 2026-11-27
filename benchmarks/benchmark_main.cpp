@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const auto algorithms = algorithms_hub<int, int>();
+    const auto algorithms = algorithms_hub<int>();
     std::vector<BenchRow> rows;
     std::printf("%-6s %-22s %10s %10s %12s\n", "task", "algorithm", "vertices", "edges", "ms");
     for (int task = 0; task < BENCH_TASK_COUNT; task++) {

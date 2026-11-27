@@ -8,9 +8,8 @@
 TEST(BenchmarkTest, MeasureRunsEveryAlgorithmOfTask) {
     BenchParams params;
     params.average_degree = 3;
-    const auto algorithms = algorithms_hub<int, int>();
+    const auto algorithms = algorithms_hub<int>();
     EXPECT_EQ(measure_task(BENCH_PATHS, 1000, params, algorithms).size(), algorithms.paths.size());
-    EXPECT_EQ(measure_task(BENCH_TOPO, 1000, params, algorithms).size(), algorithms.topo_sorts.size());
 
     std::vector<BenchRow> rows = measure_task(BENCH_HASSE, 1000, params, algorithms);
     ASSERT_EQ(rows.size(), algorithms.hasse.size());
@@ -26,7 +25,7 @@ TEST(BenchmarkTest, SlowAlgorithmsSkippedAboveLimits) {
     params.average_degree = 2;
     params.slow_path_max_vertices = 1000;
     params.hasse_max_vertices = 1000;
-    const auto algorithms = algorithms_hub<int, int>();
+    const auto algorithms = algorithms_hub<int>();
     EXPECT_EQ(measure_task(BENCH_PATHS, 2000, params, algorithms).size(), algorithms.paths.size() - 1);
     EXPECT_TRUE(measure_task(BENCH_HASSE, 2000, params, algorithms).empty());
 }
@@ -46,6 +45,16 @@ TEST(BenchmarkTest, CsvRoundTrip) {
     EXPECT_DOUBLE_EQ(loaded[0].ms, 1.25);
 }
 
+TEST(BenchmarkTest, LoadsSupportedRowsFromOldCsv) {
+    std::string path = (std::filesystem::temp_directory_path() / "graph_benchmark_old.csv").u8string();
+    std::ofstream(path) << BENCH_CSV_HEADER << "\npaths,x,1000,42,1\ntopo,y,1000,42,2\nhasse,z,1000,42,3\n";
+    std::vector<BenchRow> rows = load_bench_csv(path);
+    std::filesystem::remove(path);
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_EQ(rows[0].task, BENCH_PATHS);
+    EXPECT_EQ(rows[1].task, BENCH_HASSE);
+}
+
 TEST(BenchmarkTest, BadCsvRejected) {
     std::string path = (std::filesystem::temp_directory_path() / "graph_benchmark_bad.csv").u8string();
     std::ofstream(path) << BENCH_CSV_HEADER << "\npaths,x,notanumber,1,1\n";
@@ -58,7 +67,7 @@ TEST(BenchmarkTest, SizesGoOneTwoFive) {
 }
 
 TEST(RegistryTest, CustomPathRunsAloneInBenchmark) {
-    AlgorithmRegistry<int, int> algorithms;
+    AlgorithmRegistry<int> algorithms;
     int calls = 0;
     algorithms.paths.add({"Custom", [&calls](const Graph<int>& graph, size_t source, const StepHandler<int>& on_step) {
         ++calls;
@@ -70,11 +79,11 @@ TEST(RegistryTest, CustomPathRunsAloneInBenchmark) {
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows.front().algorithm, "Custom");
     EXPECT_GT(calls, 0);
-    EXPECT_TRUE(measure_task(BENCH_TOPO, 10, params, algorithms).empty());
+    EXPECT_TRUE(measure_task(BENCH_HASSE, 10, params, algorithms).empty());
 }
 
 TEST(RegistryTest, RejectsIncompleteAndDuplicateEntries) {
-    AlgorithmRegistry<int, int> algorithms;
+    AlgorithmRegistry<int> algorithms;
     EXPECT_THROW(algorithms.paths.add({"Missing", nullptr}), std::invalid_argument);
     EXPECT_THROW(algorithms.paths.add({"", bellman_ford<Graph<int>>}), std::invalid_argument);
     algorithms.paths.add({"Test", bellman_ford<Graph<int>>});

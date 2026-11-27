@@ -90,7 +90,7 @@ namespace {
 TEST(Hasse, DivisorsOfTwelveCovers) {
     VertexLabels<std::string> names;
     DirectedGraph<int> relation = divisors_of(12, names);
-    for (const auto& algorithm : algorithms_hub<std::string, int>().hasse) {
+    for (const auto& algorithm : algorithms_hub<int>().hasse) {
         SCOPED_TRACE(algorithm.name);
         HasseDiagram diagram = algorithm.run(relation, nullptr);
         ASSERT_TRUE(diagram.is_valid());
@@ -108,7 +108,7 @@ TEST(Hasse, DivisorsOfTwelveCovers) {
 TEST(Hasse, DivisorsOfTwelveExtremesAndLevels) {
     VertexLabels<std::string> names;
     DirectedGraph<int> relation = divisors_of(12, names);
-    for (const auto& algorithm : algorithms_hub<std::string, int>().hasse) {
+    for (const auto& algorithm : algorithms_hub<int>().hasse) {
         SCOPED_TRACE(algorithm.name);
         HasseDiagram diagram = algorithm.run(relation, nullptr);
         EXPECT_EQ(labels(names, diagram.minimal), (std::set<std::string>{"1"}));
@@ -118,12 +118,26 @@ TEST(Hasse, DivisorsOfTwelveExtremesAndLevels) {
     }
 }
 
+TEST(Hasse, LevelsFollowLongestChainRegardlessOfVertexOrder) {
+    DirectedGraph<int> relation;
+    VertexLabels<std::string> names;
+    parse_graph<int>("end\nmiddle\nstart\nother\nstart middle\nmiddle end\nother end\n", relation, names);
+    for (const auto& algorithm : algorithms_hub<int>().hasse) {
+        SCOPED_TRACE(algorithm.name);
+        HasseDiagram diagram = algorithm.run(relation, nullptr);
+        ASSERT_TRUE(diagram.is_valid());
+        EXPECT_EQ(level_of(diagram, names, "end"), 2u);
+        EXPECT_EQ(level_of(diagram, names, "middle"), 1u);
+        EXPECT_EQ(level_of(diagram, names, "other"), 0u);
+    }
+}
+
 // Порождающие пары с лишней дугой a -> c, её повтором и петлёй c -> c
 TEST(Hasse, GeneratingPairsWithNoise) {
     DirectedGraph<int> relation;
     VertexLabels<std::string> names;
     parse_graph<int>("a b\nb c\na c\na c\nc c\nd\n", relation, names);
-    for (const auto& algorithm : algorithms_hub<std::string, int>().hasse) {
+    for (const auto& algorithm : algorithms_hub<int>().hasse) {
         SCOPED_TRACE(algorithm.name);
         HasseDiagram diagram = algorithm.run(relation, nullptr);
         EXPECT_EQ(covers_of(diagram, names), (Pairs{{"a", "b"}, {"b", "c"}}));
@@ -137,7 +151,7 @@ TEST(Hasse, CycleMeansNotAnOrder) {
     DirectedGraph<int> relation;
     VertexLabels<std::string> names;
     parse_graph<int>("a b\nb c\nc a\n", relation, names);
-    for (const auto& algorithm : algorithms_hub<std::string, int>().hasse) {
+    for (const auto& algorithm : algorithms_hub<int>().hasse) {
         SCOPED_TRACE(algorithm.name);
         HasseDiagram diagram = algorithm.run(relation, nullptr);
         EXPECT_FALSE(diagram.is_valid());
@@ -156,7 +170,7 @@ TEST(Hasse, AlgorithmsMatchNaiveReduction) {
         generate(relation, params);
         Arcs expected = naive_covers(relation);
 
-        for (const auto& algorithm : algorithms_hub<int, int>().hasse) {
+        for (const auto& algorithm : algorithms_hub<int>().hasse) {
             EXPECT_EQ(arcs_of(algorithm.run(relation, nullptr).covers), expected)
                 << algorithm.name << ", seed " << seed;
         }

@@ -71,7 +71,6 @@ void HassePanel::run() {
     trace = StepHistory<int>();
     if (drawable()) chosen.run(relation, append_steps_to(trace)); // Второй прогон - только ради журнала
     player.reset(trace.get_count());
-    topo_order.clear();
     if (!diagram->is_valid()) {
         std::string cycle;
         for (size_t index = 0; index < diagram->cycle.get_count(); index++) {
@@ -208,11 +207,6 @@ void HassePanel::draw_summary() {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(IM_COL32(240, 160, 80, 255)));
     ImGui::TextWrapped("Максимальные: %s", labels_of(diagram->maximal).c_str());
     ImGui::PopStyleColor();
-    if (algorithms.topo_sorts.size() && ImGui::Button("Топосортировка диаграммы")) {
-        TopoResult sorted = algorithms.topo_sorts[0].run(diagram->covers, [this](size_t v) { return names.get(v); }, nullptr);
-        topo_order = labels_of(sorted.order);
-    }
-    if (!topo_order.empty()) ImGui::TextWrapped("%s", topo_order.c_str());
 }
 
 std::optional<size_t> HassePanel::vertex_at(ImVec2 screen) const {

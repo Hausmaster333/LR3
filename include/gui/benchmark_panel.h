@@ -14,7 +14,7 @@
 
 class BenchmarkPanel {
     private:
-        const AlgorithmRegistry<int, int> algorithms;
+        const AlgorithmRegistry<int> algorithms;
         BenchParams params;
         int max_exponent = 5;
         int hasse_limit = 5000;
@@ -39,7 +39,7 @@ class BenchmarkPanel {
         void plot_task(BenchTask task, const char* title, const std::vector<BenchRow>& data, ImVec2 size);
         static void draw_table(const std::vector<BenchRow>& data);
     public:
-        explicit BenchmarkPanel(AlgorithmRegistry<int, int> registry) : algorithms(std::move(registry)) {}
+        explicit BenchmarkPanel(AlgorithmRegistry<int> registry) : algorithms(std::move(registry)) {}
         ~BenchmarkPanel();
         void draw();
 };

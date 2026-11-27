@@ -10,7 +10,6 @@
 const char* bench_task_name(BenchTask task) {
     switch (task) {
         case BENCH_PATHS: return "paths";
-        case BENCH_TOPO: return "topo";
         case BENCH_HASSE: return "hasse";
         default: return "?";
     }
@@ -62,7 +61,7 @@ static DirectedGraph<int> make_bench_graph(Topology topology, long long vertices
 }
 
 std::vector<BenchRow> measure_task(BenchTask task, long long vertices, const BenchParams& params,
-                                   const AlgorithmRegistry<int, int>& algorithms, const std::atomic<bool>* cancel) {
+                                   const AlgorithmRegistry<int>& algorithms, const std::atomic<bool>* cancel) {
     if (vertices <= 0 || vertices > 100000000LL) throw std::invalid_argument("Bad benchmark size");
     auto cancelled = [cancel] { return cancel != nullptr && cancel->load(); };
     std::vector<BenchRow> rows;
@@ -76,13 +75,6 @@ std::vector<BenchRow> measure_task(BenchTask task, long long vertices, const Ben
             if (cancelled()) break;
             if (algorithm.limit_benchmark_size && vertices > params.slow_path_max_vertices) continue;
             double ms = average_ms([&] { keep(algorithm.run(graph, 0, nullptr).distance.get_count()); });
-            add_row(algorithm.name, static_cast<long long>(graph.get_edge_count()), ms);
-        }
-    } else if (task == BENCH_TOPO) {
-        DirectedGraph<int> graph = make_bench_graph(topologies::dag, vertices, params);
-        for (const auto& algorithm : algorithms.topo_sorts) {
-            if (cancelled()) break;
-            double ms = average_ms([&] { keep(algorithm.run(graph, [](size_t v) { return static_cast<int>(v); }, nullptr).order.get_count()); });
             add_row(algorithm.name, static_cast<long long>(graph.get_edge_count()), ms);
         }
     } else if (task == BENCH_HASSE && vertices <= params.hasse_max_vertices) {
@@ -136,6 +128,7 @@ std::vector<BenchRow> load_bench_csv(const std::string& path) {
         std::istringstream row(line);
         std::string cells[5]; // Недостающая ячейка останется пустой, и разбор числа ниже упадёт
         for (std::string& cell : cells) std::getline(row, cell, ',');
+        if (cells[0] == "topo") continue; // Строки из CSV, сохранённых до удаления этой задачи
         try {
             rows.push_back(BenchRow{parse_task(cells[0]), cells[1], std::stoll(cells[2]), std::stoll(cells[3]),
                                     std::stod(cells[4])});

@@ -1,12 +1,12 @@
 #include "algo/hasse.h"
 
 template <class W>
-HasseDiagram hasse_start(const DirectedGraph<W>& relation, MutableArraySequence<size_t>* postorder) {
+HasseDiagram hasse_start(const DirectedGraph<W>& relation) {
     HasseDiagram diagram;
     for (size_t vertex = 0; vertex < relation.get_vertex_count(); vertex++) {
         diagram.covers.add_vertex();
     }
-    diagram.cycle = depth_first_search<W, int>(relation, postorder, nullptr, true);
+    diagram.cycle = find_directed_cycle(relation, true);
     return diagram;
 }
 
@@ -29,33 +29,34 @@ void hasse_keep_covers(const DirectedGraph<W>& relation, size_t vertex, HasseDia
 
 inline void hasse_finish(HasseDiagram& diagram) {
     size_t count = diagram.covers.get_vertex_count();
-    DynamicArray<size_t> in_degree(count);
+    DirectedGraph<int> predecessors;
     for (size_t vertex = 0; vertex < count; vertex++) {
-        for (const auto& arc : diagram.covers.edges_from(vertex)) in_degree.get(arc.to)++;
+        predecessors.add_vertex();
         diagram.level.append(0);
     }
 
-    MutableArraySequence<size_t> ready;
     for (size_t vertex = 0; vertex < count; vertex++) {
-        if (in_degree.get(vertex) == 0) {
-            diagram.minimal.append(vertex);
-            ready.append(vertex);
-        }
-        if (diagram.covers.edges_from(vertex).empty()) diagram.maximal.append(vertex);
+        const auto arcs = diagram.covers.edges_from(vertex);
+        if (arcs.empty()) diagram.maximal.append(vertex);
+        for (const auto& arc : arcs) predecessors.add_edge(arc.to, vertex, 1);
     }
-    for (size_t head = 0; head < ready.get_count(); head++) {
-        size_t vertex = ready.get(head);
-        for (const auto& arc : diagram.covers.edges_from(vertex)) {
-            size_t next = arc.to;
-            if (diagram.level.get(vertex) + 1 > diagram.level.get(next)) diagram.level.set(next, diagram.level.get(vertex) + 1);
-            if (--in_degree.get(next) == 0) ready.append(next);
-        }
+
+    for (size_t vertex = 0; vertex < count; vertex++) {
+        if (predecessors.edges_from(vertex).empty()) diagram.minimal.append(vertex);
     }
+    find_directed_cycle(predecessors, false, [&](size_t vertex) {
+        size_t level = 0;
+        for (const auto& arc : predecessors.edges_from(vertex)) {
+            size_t candidate = diagram.level.get(arc.to) + 1;
+            if (candidate > level) level = candidate;
+        }
+        diagram.level.set(vertex, level);
+    });
 }
 
 template <class W>
 HasseDiagram hasse_dfs(const DirectedGraph<W>& relation, const StepHandler<int>& on_step) {
-    HasseDiagram diagram = hasse_start(relation, nullptr);
+    HasseDiagram diagram = hasse_start(relation);
     if (!diagram.is_valid()) return diagram;
 
     size_t count = relation.get_vertex_count();
@@ -87,21 +88,19 @@ HasseDiagram hasse_dfs(const DirectedGraph<W>& relation, const StepHandler<int>&
 
 template <class W>
 HasseDiagram hasse_bitset(const DirectedGraph<W>& relation, const StepHandler<int>& on_step) {
-    MutableArraySequence<size_t> postorder;
-    HasseDiagram diagram = hasse_start(relation, &postorder);
+    HasseDiagram diagram = hasse_start(relation);
     if (!diagram.is_valid()) return diagram;
 
     size_t count = relation.get_vertex_count();
     BitMatrix reach(count);
-    for (size_t index = 0; index < postorder.get_count(); index++) {
-        size_t vertex = postorder.get(index); // Все последователи уже посчитаны
+    find_directed_cycle(relation, true, [&](size_t vertex) {
         for (const auto& arc : relation.edges_from(vertex)) {
             size_t next = arc.to;
             if (next == vertex) continue;
             reach.merge_row(vertex, next);
             reach.set(vertex, next);
         }
-    }
+    });
 
     DynamicArray<std::uint64_t> above_successors(reach.get_words()); // Объединение reach последователей
     DynamicArray<size_t> transitive(count);

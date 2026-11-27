@@ -73,8 +73,6 @@ void BenchmarkPanel::draw_controls() {
     ImGui::InputInt("seed", &seed);
     ImGui::Checkbox("пути", &params.enabled[BENCH_PATHS]);
     ImGui::SameLine();
-    ImGui::Checkbox("топосортировка", &params.enabled[BENCH_TOPO]);
-    ImGui::SameLine();
     ImGui::Checkbox("Хассе", &params.enabled[BENCH_HASSE]);
     ImGui::EndDisabled();
     if (max_exponent >= 7) {
@@ -191,7 +189,6 @@ void BenchmarkPanel::draw() {
                 ImGui::GetContentRegionAvail().y - table_height);
     plot_task(BENCH_PATHS, "Кратчайшие пути", data, size);
     ImGui::SameLine();
-    plot_task(BENCH_TOPO, "Топосортировка (DAG)", data, size);
     ImGui::SameLine();
     plot_task(BENCH_HASSE, "Диаграмма Хассе (DAG)", data, size);
     draw_table(data);

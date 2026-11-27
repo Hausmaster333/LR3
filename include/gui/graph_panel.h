@@ -20,10 +20,10 @@ template <class W>
 class GraphPanel {
     private:
         using Label = std::string;
-        using Registry = AlgorithmRegistry<Label, W>;
+        using Registry = AlgorithmRegistry<W>;
         const Registry algorithms;
         using Traits = WeightTraits<W>;
-        enum Task { PATHS, TOPO, METRO_AREA };
+        enum Task { PATHS, METRO_AREA };
 
         static constexpr size_t DRAW_LIMIT = 2000; // Больше вершин не рисуем и не пишем журнал
         static constexpr size_t TEXT_LIMIT = 5000; // Больше рёбер в текст сами не выгружаем
@@ -61,25 +61,21 @@ class GraphPanel {
         int minute_limit = 15;
         int task = PATHS;
         int path_algorithm = 0;
-        int topo_algorithm = 0;
         std::optional<size_t> source;
         std::optional<size_t> destination;
         std::optional<size_t> dragging;
 
         std::optional<PathResult<W>> path_result;
-        std::optional<TopoResult> topo_result;
         std::optional<MetroArea> area;
         double elapsed_ms = 0;
         size_t queue_arity = 0;
         StepHistory<W> path_trace;
-        StepHistory<Label> topo_trace;
         StepPlayer player;
         StepView view;
 
         void say(const std::string& text, bool error);
         void clear_results();
         UnqPtr<Graph<W>> empty_graph(bool is_directed) const;
-        const DirectedGraph<W>& as_directed() const;
 
         bool drawable() const { return graph->get_vertex_count() <= DRAW_LIMIT; }
 

@@ -1,7 +1,8 @@
 #ifndef HASSE_H
 #define HASSE_H
 
-#include "algo/topological_sort.h"
+#include "algo/algorithm_step.h"
+#include "algo/directed_cycle.h"
 #include "graph/bit_matrix.h"
 
 struct HasseDiagram {
